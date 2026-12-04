@@ -1,0 +1,92 @@
+% !TEX program = lualatex
+% ATS & TTS Friendly Resume Template
+% Compile with `lualatex` (recommended for PDF/UA-2 screen-reader tagging)
+% or `pdflatex` / `xelatex` (works out of the box on Overleaf too).
+
+\ifdefined\directlua
+  \DocumentMetadata{
+    tagging=on,
+    pdfstandard=ua-2,
+    lang=en-US
+  }
+\fi
+
+\documentclass{ats-resume}
+
+%-------------------------------------------------------------------------------
+% HEADER
+%-------------------------------------------------------------------------------
+\resumename{Jane Filetrader}
+\resumesubtitle{Senior Software Engineer | Distributed Systems \& Developer Tools}
+\resumecontact{%
+  \href{mailto:jane.filetrader@example.com}{jane.filetrader@example.com}\resumesep
+  \href{https://example.com}{example.com}\resumesep
+  \href{https://github.com/example}{github.com/example}\resumesep
+  \href{https://linkedin.com/in/example}{linkedin.com/in/example}\resumesep
+  Seattle, WA%
+}
+
+\begin{document}
+\makeheader
+
+%-------------------------------------------------------------------------------
+% SUMMARY
+%-------------------------------------------------------------------------------
+\resumesection{Summary}
+Senior Software Engineer with 10+ years of experience building reliable cloud services, developer tooling, and API documentation pipelines. Focus on measurable latency reductions, automation, and cross-functional mentorship.
+
+%-------------------------------------------------------------------------------
+% SKILLS
+%-------------------------------------------------------------------------------
+\resumesection{Skills}
+\skillrow{Languages}{Python, Go, TypeScript, SQL, Bash}
+\skillrow{Cloud \& Infrastructure}{Google Cloud, AWS, Docker, Kubernetes, Terraform, Linux}
+\skillrow{Tools \& Practices}{CI/CD, observability, incident response, API design, automated testing}
+
+%-------------------------------------------------------------------------------
+% EXPERIENCE
+%-------------------------------------------------------------------------------
+% Tip: Focusing dated roles on the last 10-15 years keeps your resume concise.
+% Keep dates inline rather than right-aligned columns so ATS parsers never
+% reorder text.
+\resumesection{Experience}
+
+\resumecompany{Acme Cloud Systems}{March 2022 -- Present}
+\resumerole{Staff Software Engineer}{April 2024 -- Present}
+\begin{resumelist}
+  \item Led architecture and rollout of a zero-downtime configuration service handling 45,000 requests per second with 99.99\% availability.
+  \item Cut CI build and deployment time by 40\% by consolidating build pipelines and introducing incremental test caching.
+  \item Partnered with Product and Developer Relations to ship SDK guides and reference samples in Python, Go, and TypeScript.
+\end{resumelist}
+
+\resumerole{Senior Software Engineer}{March 2022 -- March 2024}
+\begin{resumelist}
+  \item Designed automated canary verification checks that reduced production rollback frequency by 60\%.
+  \item Mentored four engineers through onboarding, design reviews, and on-call incident postmortems.
+\end{resumelist}
+
+\resumeentry{Software Engineer}{Northstar Labs}{June 2018 -- February 2022}
+\begin{resumelist}
+  \item Built an event ingestion pipeline in Go and PostgreSQL processing 12M daily telemetry events.
+  \item Replaced manual release checklists with automated validation scripts, shrinking release cycles from 3 days to 2 hours.
+\end{resumelist}
+
+%-------------------------------------------------------------------------------
+% EARLIER CAREER (UNDATED SUMMARY FOR OLDER ROLES)
+%-------------------------------------------------------------------------------
+\resumesection{Earlier Career Highlights}
+Prior roles at \textbf{Beacon Systems} (Systems Engineer) and \textbf{Cascade Digital} (QA Engineer), building automated test suites and Linux deployment tooling.
+
+%-------------------------------------------------------------------------------
+% EDUCATION & CERTIFICATIONS
+%-------------------------------------------------------------------------------
+% Tip: Graduation years are optional after 10+ years of experience.
+\resumesection{Education}
+\detailentry{B.S. in Computer Science}{State University}{}
+
+\resumesection{Certifications}
+\begin{resumelist}
+  \item Certified Kubernetes Administrator (CKA)
+\end{resumelist}
+
+\end{document}
