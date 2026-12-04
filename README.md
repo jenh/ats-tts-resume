@@ -54,7 +54,14 @@ To inspect the exact plain text an ATS sees:
 python3 scripts/check_ats.py --dump-text resume.pdf
 ```
 
-### Option 2: Overleaf (Zero Local Install)
+### Option 2: VS Code, TeXstudio, or TeXShop (Local Editors)
+
+[`resume.tex`](resume.tex) includes `% !TEX program = lualatex` at line 1, so local LaTeX editors pick up `lualatex` automatically:
+
+- **VS Code**: Install the **LaTeX Workshop** extension (`James-Yu.latex-workshop`) for live PDF preview and automatic builds on save.
+- **TeXstudio / TeXShop**: Open [`resume.tex`](resume.tex) and build as usual (`LuaLaTeX` is selected automatically).
+
+### Option 3: Overleaf (Zero Local Install)
 
 1. Create a blank project on Overleaf.
 2. Upload [`ats-resume.cls`](ats-resume.cls) and [`resume.tex`](resume.tex).
