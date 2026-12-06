@@ -1,14 +1,14 @@
 # ATS & TTS Friendly LaTeX Resume & Cover Letter Template
 
-A clean, single-column LaTeX resume and matching cover-letter toolkit built from scratch to pass strict Applicant Tracking Systems (Greenhouse, Workday, Lever, iCIMS) **and** read accurately in screen readers and Text-to-Speech (TTS) tools. Includes per-job `variants/` management, Markdown & Typst exports, automated PDF verification, and an ethical AI tailoring skill (`skills/tailor-application`).
+Fight fire with fire: an ethical AI-tailoring workflow and ATS/TTS-friendly LaTeX & Typst toolkit for resumes and cover letters—built to pass strict Applicant Tracking Systems (Greenhouse, Workday, Lever, iCIMS) **and** read accurately in screen readers and Text-to-Speech (TTS) tools.
 
 ### Fight Fire with Fire (Ethically)
 
-Employers increasingly run applications through automated ATS parsers and AI screeners that reject qualified candidates over broken PDF text, mismatched terminology, or buried experience. This toolkit puts AI on **your** side of the table—without crossing ethical lines:
+Employers increasingly run applications through automated ATS parsers and AI screeners that reject qualified candidates over broken PDF text, mismatched terminology, or buried experience. This toolkit puts AI on **your** side of the table—without crossing ethical lines (and with **zero AI required** if you prefer to write and verify everything yourself):
 
 - **Translate, never fabricate:** [`skills/tailor-application`](skills/tailor-application/SKILL.md) maps *only* verified facts from your real career history (`background/`) to the job description's language, asks about genuine gaps instead of inventing claims, and matches your own voice from past writing samples.
 - **Zero customization tells:** Per-role folders in `variants/<company-role>/` name the compiled PDFs after you (`<your-name>-resume.pdf` and `<your-name>-cover-letter.pdf`), not the target company.
-- **Verify what machines actually read:** Every build checks the real extracted text (`pdftotext`) and PDF/UA tagging (`qpdf`) before you upload.
+- **Verify what machines actually read:** Every build runs deterministic local checks (`pdftotext` + `qpdf`)—and you can run `python3 scripts/check_ats.py --dump-text any-resume.pdf` yourself on any PDF (even one exported from Word, Google Docs, or Overleaf) with no LLM involved.
 
 ---
 
@@ -40,7 +40,7 @@ Employers increasingly run applications through automated ATS parsers and AI scr
 - [`variants/`](variants/) — Per-application folders in `variants/<slug>/<candidate>-resume.tex` and `<candidate>-cover-letter.tex` (includes the [`sample-sre-platform/`](variants/sample-sre-platform/) sample variant; all personal variants are gitignored).
 - [`background/`](background/) — Drop past resumes, cover letters, performance reviews, and project notes here for AI-assisted tailoring (gitignored except `README.md`).
 - [`skills/tailor-application/SKILL.md`](skills/tailor-application/SKILL.md) (linked from [`.agents/skills/`](.agents/skills/)) — End-to-end ethical tailoring skill that maps a job description against `background/` and builds a verified resume + cover letter.
-- [`scripts/ingest_background.py`](scripts/ingest_background.py) — Extracts plain text from `.pdf`, `.docx`, `.odt`, `.md`, `.tex`, and `.txt` files (supports `--list`, `--search`, deduplication, and size/token caps).
+- [`scripts/ingest_background.py`](scripts/ingest_background.py) — Extracts plain text from `.pdf`, `.docx`, `.odt`, `.zip`/`.csv` (LinkedIn exports), `.md`, `.tex`, and `.txt` files, and optionally fetches public GitHub repos (`--github`, `--list`, `--search`, deduplication, and size/token caps).
 - [`scripts/new_variant.py`](scripts/new_variant.py) — Creates a new tailored `.tex` file in `variants/` from `resume.tex`.
 - [`scripts/new_cover_letter.py`](scripts/new_cover_letter.py) — Creates a matching `[coverletter]` `.tex` file in `variants/` inheriting your header.
 - [`AGENTS.md`](AGENTS.md) — Instructions for AI coding assistants tailoring resumes and cover letters.
@@ -60,6 +60,8 @@ Employers increasingly run applications through automated ATS parsers and AI scr
 Works out of the box with AI coding assistants that read [`AGENTS.md`](AGENTS.md) and [`skills/tailor-application/SKILL.md`](skills/tailor-application/SKILL.md) (Antigravity, Claude Code, Codex, Gemini CLI, Cursor, etc.):
 
 1. **Gather your raw history:** Drop past resumes, cover letters, performance reviews, and project notes into [`background/`](background/) (gitignored)—or leave them in an existing folder like `~/Documents/Career`.
+   - **Exporting LinkedIn:** LinkedIn blocks scraping, so export your own data cleanly: either open your profile → **`Resources`** (or **`More`**) → **`Save to PDF`** and drop `Profile.pdf` into `background/`, or go to **Settings & Privacy → Data privacy → Get a copy of your data** (Positions, Profile, Projects, Certifications, Skills) and drop the `.zip` / `.csv` files into `background/`.
+   - **Public projects & writing:** If your resume links to GitHub, a personal website, or Substack, the skill will ask your permission before checking them for relevant projects or writing you forgot to put on older resumes.
 2. **Open this folder in your AI agent** and paste a prompt like:
 
    ```text
@@ -115,10 +117,13 @@ Each variant gets its own folder (`variants/<company-role>/`) and names the outp
 
 `ats-resume.cls` includes a built-in `\documentclass[coverletter]{ats-resume}` mode with the same Source Sans 3 typography, blue accent header, disabled ligatures/hyphenation, and PDF/UA-2 tagging (`\letterdate`, `\letterrecipient`, `\letteropening`, `resumelist`, and `\letterclosing`). Running `./build.sh --cover-letter <company-role>` automatically inherits `\resumename`, `\resumesubtitle`, and `\resumecontact` from your tailored variant (or `resume.tex`) and exports both `.pdf` and `.md` (see [`sample-sre-platform/`](variants/sample-sre-platform/)).
 
-To inspect the exact plain text an ATS sees:
+#### Verify Any PDF Yourself (`check_ats.py`, No AI Required)
+
+Want to use the toolkit purely deterministically—or audit an existing PDF from Word, Google Docs, or Overleaf? Run `check_ats.py` directly:
 
 ```bash
-python3 scripts/check_ats.py --dump-text resume.pdf
+python3 scripts/check_ats.py path/to/any-resume.pdf              # Checks PUA glyphs, ligatures, hyphen splits, PDF/UA tags & date windows
+python3 scripts/check_ats.py --dump-text path/to/any-resume.pdf  # Prints the exact plain text an ATS extracts
 ```
 
 ### Option 3: VS Code, TeXstudio, or TeXShop (Local Editors)

@@ -33,9 +33,12 @@ Once received:
 
 ### 1. Ingest Candidate History & JD (Low-Token Selective Pass)
 
-- From the `--list` output (sorted newest-first with `[SKIP>` / `[DUP]` tags), read **only the 1–3 highest-signal files** (`python3 scripts/ingest_background.py <file1> <file2>`) — typically the newest resume, most recent performance review/brag doc, and 1 past cover letter/writing sample for voice. Do **not** dump an entire large archive into context.
+- From the `--list` output (sorted newest-first with `[SKIP>` / `[DUP]` tags), read **only the 1–3 highest-signal files** (`python3 scripts/ingest_background.py <file1> <file2>`) — typically the newest resume, LinkedIn export (`Profile.pdf` or `.zip`/`.csv`), most recent performance review/brag doc, and 1 past cover letter/writing sample for voice. Do **not** dump an entire large archive into context.
 - If a specific JD requirement isn't covered by those top files, run targeted keyword search across the folder instead of dumping full files:
   `python3 scripts/ingest_background.py <resources_dir> --search <term1> <term2>`
+- **Consent-gated public link & GitHub discovery:** Scan `resume.tex` and the ingested files for public profile or portfolio links (`github.com/<user>`, personal websites, Substack, blogs). **Never crawl external URLs silently**—explicitly ask the user for consent first (for example: *"I noticed `github.com/<user>` and `<site>` on your resume—can I check those for matching projects or writing samples you haven't listed on older resumes?"*).
+  - Only if the user consents: use `python3 scripts/ingest_background.py --github <user> --fetch-readmes` (or fetch/read approved personal sites/Substack). If the sandbox prints `NETWORK_BLOCKED`, ask the user for network permission or ask them to run `--github <user> --save background/github-<user>.md` locally.
+- **Missing recent history?** If their older resumes omit recent roles or projects, remind them they can drop a LinkedIn export into `background/` (**Profile → `Resources` / `More` → `Save to PDF`**, or **Settings & Privacy → Data privacy → Get a copy of your data** `.zip`).
 - Read the full target job description carefully, separating **Minimum / Must-Have** requirements from **Preferred / Nice-to-Have** signals.
 
 ### 2. Build a Requirements-to-Evidence Assessment
