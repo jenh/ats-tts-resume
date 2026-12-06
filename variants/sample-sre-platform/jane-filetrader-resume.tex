@@ -1,0 +1,88 @@
+% !TEX program = lualatex
+% Sample variant: sample-sre-platform (branched from resume.tex)
+% Demonstrates tailoring Jane Filetrader's base software engineering resume
+% for a Site Reliability / Cloud Infrastructure role.
+
+\ifdefined\directlua
+  \DocumentMetadata{
+    tagging=on,
+    pdfstandard=ua-2,
+    lang=en-US
+  }
+\fi
+
+\documentclass{ats-resume}
+
+%-------------------------------------------------------------------------------
+% HEADER
+%-------------------------------------------------------------------------------
+\resumename{Jane Filetrader}
+\resumesubtitle{Senior Site Reliability Engineer | Cloud Infrastructure, Kubernetes \& Observability}
+\resumecontact{%
+  \href{mailto:jane.filetrader@example.com}{jane.filetrader@example.com}\resumesep
+  \href{https://example.com}{example.com}\resumesep
+  \href{https://github.com/example}{github.com/example}\resumesep
+  \href{https://linkedin.com/in/example}{linkedin.com/in/example}\resumesep
+  Seattle, WA%
+}
+
+\begin{document}
+\makeheader
+
+%-------------------------------------------------------------------------------
+% SUMMARY
+%-------------------------------------------------------------------------------
+\resumesection{Summary}
+Site Reliability and Cloud Infrastructure Engineer with 10+ years of experience operating high-availability distributed systems, Kubernetes clusters, and automated release pipelines. Focus on fault tolerance, observability, and eliminating operational toil.
+
+%-------------------------------------------------------------------------------
+% SKILLS
+%-------------------------------------------------------------------------------
+\resumesection{Skills}
+\skillrow{Infrastructure \& SRE}{Kubernetes, Docker, Terraform, Linux, CI/CD, observability, canary verification, incident response}
+\skillrow{Cloud \& Data}{Google Cloud, AWS, PostgreSQL, high-throughput telemetry}
+\skillrow{Languages}{Go, Python, Bash, TypeScript, SQL}
+
+%-------------------------------------------------------------------------------
+% EXPERIENCE
+%-------------------------------------------------------------------------------
+\resumesection{Experience}
+
+\resumecompany{Acme Cloud Systems}{March 2022 -- Present}
+\resumerole{Staff Software Engineer}{April 2024 -- Present}
+\begin{resumelist}
+  \item Led architecture and rollout of a zero-downtime configuration service handling 45,000 requests per second with 99.99\% availability.
+  \item Cut CI build and deployment time by 40\% by consolidating build pipelines and introducing incremental test caching.
+  \item Designed gRPC service templates and automated load-testing harnesses in Python, Go, and TypeScript.
+\end{resumelist}
+
+\resumerole{Senior Software Engineer}{March 2022 -- March 2024}
+\begin{resumelist}
+  \item Designed automated canary verification checks that reduced production rollback frequency by 60\%.
+  \item Mentored four engineers through onboarding, design reviews, and on-call incident postmortems.
+\end{resumelist}
+
+\resumeentry{Software Engineer}{Northstar Labs}{June 2018 -- February 2022}
+\begin{resumelist}
+  \item Replaced manual release checklists with automated validation scripts, shrinking release cycles from 3 days to 2 hours.
+  \item Built an event ingestion pipeline in Go and PostgreSQL processing 12M daily telemetry events.
+\end{resumelist}
+
+%-------------------------------------------------------------------------------
+% EARLIER CAREER (UNDATED SUMMARY FOR OLDER ROLES)
+%-------------------------------------------------------------------------------
+\resumesection{Earlier Career Highlights}
+Prior roles at \textbf{Beacon Systems} (Systems Engineer) and \textbf{Cascade Digital} (QA Engineer), building automated test suites and Linux deployment tooling.
+
+%-------------------------------------------------------------------------------
+% EDUCATION & CERTIFICATIONS
+%-------------------------------------------------------------------------------
+\resumesection{Education}
+\detailentry{B.S. in Computer Science}{State University}{}
+
+\resumesection{Certifications}
+\begin{resumelist}
+  \item Certified Kubernetes Administrator (CKA)
+\end{resumelist}
+
+\end{document}

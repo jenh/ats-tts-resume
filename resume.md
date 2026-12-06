@@ -3,7 +3,8 @@
 [jane.filetrader@example.com](mailto:jane.filetrader@example.com) | [example.com](https://example.com) | [github.com/example](https://github.com/example) | [linkedin.com/in/example](https://linkedin.com/in/example) | Seattle, WA
 
 ## Summary
-Senior Software Engineer with 10+ years of experience building reliable cloud services, developer tooling, and API documentation pipelines. Focus on measurable latency reductions, automation, and cross-functional mentorship.
+
+Senior Software Engineer with 10+ years of experience building reliable distributed services, high-throughput data pipelines, and cloud infrastructure. Focus on measurable latency reductions, automation, and cross-functional mentorship.
 
 ## Skills
 - **Languages:** Python, Go, TypeScript, SQL, Bash
@@ -17,7 +18,7 @@ Senior Software Engineer with 10+ years of experience building reliable cloud se
 **Staff Software Engineer** | *April 2024 – Present*
 - Led architecture and rollout of a zero-downtime configuration service handling 45,000 requests per second with 99.99% availability.
 - Cut CI build and deployment time by 40% by consolidating build pipelines and introducing incremental test caching.
-- Partnered with Product and Developer Relations to ship SDK guides and reference samples in Python, Go, and TypeScript.
+- Designed gRPC service templates and automated load-testing harnesses in Python, Go, and TypeScript.
 
 **Senior Software Engineer** | *March 2022 – March 2024*
 - Designed automated canary verification checks that reduced production rollback frequency by 60%.
@@ -28,6 +29,7 @@ Senior Software Engineer with 10+ years of experience building reliable cloud se
 - Replaced manual release checklists with automated validation scripts, shrinking release cycles from 3 days to 2 hours.
 
 ## Earlier Career Highlights
+
 Prior roles at **Beacon Systems** (Systems Engineer) and **Cascade Digital** (QA Engineer), building automated test suites and Linux deployment tooling.
 
 ## Education

@@ -1,4 +1,4 @@
-# LaTeX build intermediates
+# LaTeX & Typst build intermediates
 *.aux
 *.log
 *.out
@@ -6,3 +6,26 @@
 *.fls
 *.fdb_latexmk
 *.synctex.gz
+*.typ
+
+# Python bytecode & sandbox TeX cache fallback
+__pycache__/
+*.pyc
+.texmf-var/
+
+# OS & environment secrets
+.DS_Store
+.env
+.env.*
+
+# Keep personal background docs out of the public template repo
+background/*
+!background/README.md
+
+# Keep personal tailored job variants out of the public template repo (except the sample)
+variants/*
+!variants/sample-sre-platform/
+variants/sample-sre-platform/*
+!variants/sample-sre-platform/*.tex
+!variants/sample-sre-platform/*.pdf
+!variants/sample-sre-platform/*.md

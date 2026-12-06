@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import re
+from datetime import date
 from pathlib import Path
 
 
@@ -62,11 +63,12 @@ def clean_inline(text: str) -> str:
     # Collapse line continuations first.
     text = re.sub(r"\s+", " ", text).strip()
 
-    # Replace \href{url}{label}, \textbf{...}, \textit{...} iteratively for nesting.
+    # Replace \href{url}{label}, \textbf{...}, \textit{...}, \texttt{...} iteratively for nesting.
     for cmd, fmt in (
         ("href", lambda a: f"[{a[1]}]({a[0]})"),
         ("textbf", lambda a: f"**{a[0]}**"),
         ("textit", lambda a: f"*{a[0]}*"),
+        ("texttt", lambda a: f"`{a[0]}`"),
     ):
         arg_count = 2 if cmd == "href" else 1
         token = f"\\{cmd}"
@@ -80,6 +82,7 @@ def clean_inline(text: str) -> str:
             args, end_pos = parse_command_args(text, after, arg_count)
             text = text[:idx] + fmt(args) + text[end_pos:]
 
+    text = text.replace("\\today", date.today().strftime("%B %d, %Y").replace(" 0", " "))
     text = text.replace("\\resumesep", " | ")
     text = text.replace("\\par", "")
     text = text.replace("\\&", "&").replace("\\%", "%")
@@ -121,6 +124,10 @@ def convert_tex_to_markdown(tex: str) -> str:
         "resumeentry": 3,
         "skillrow": 2,
         "detailentry": 3,
+        "letterdate": 1,
+        "letterrecipient": 1,
+        "letteropening": 1,
+        "letterclosing": 2,
     }
 
     pos = 0
@@ -184,13 +191,34 @@ def convert_tex_to_markdown(tex: str) -> str:
                     if cargs[2]:
                         line += f" | *{cargs[2]}*"
                     out.append(line)
+                elif name == "letterdate":
+                    if cargs[0]:
+                        out.append("")
+                        out.append(cargs[0])
+                elif name == "letterrecipient":
+                    if cargs[0]:
+                        out.append("")
+                        for rline in re.split(r"\\\\", args[0]):
+                            cleaned = clean_inline(rline)
+                            if cleaned:
+                                out.append(cleaned)
+                elif name == "letteropening":
+                    if cargs[0]:
+                        out.append("")
+                        out.append(f"**{cargs[0]}**")
+                elif name == "letterclosing":
+                    out.append("")
+                    if cargs[0]:
+                        out.append(cargs[0])
+                    if cargs[1]:
+                        out.append(f"**{cargs[1]}**")
                 pos = end_pos
                 matched = True
                 break
         if matched:
             continue
 
-        # Plain paragraph (e.g., Summary, Earlier Career Highlights, Education inline line).
+        # Plain paragraphs (e.g., Summary, Earlier Career Highlights, cover letter body).
         next_macro = len(body)
         for marker in (
             "\\resumesection",
@@ -199,14 +227,21 @@ def convert_tex_to_markdown(tex: str) -> str:
             "\\resumeentry",
             "\\skillrow",
             "\\detailentry",
+            "\\letterdate",
+            "\\letterrecipient",
+            "\\letteropening",
+            "\\letterclosing",
             "\\begin{resumelist}",
         ):
             idx = body.find(marker, pos)
             if idx != -1 and idx < next_macro:
                 next_macro = idx
-        para = clean_inline(body[pos:next_macro])
-        if para:
-            out.append(para)
+        chunk = body[pos:next_macro]
+        for raw_para in re.split(r"\n\s*\n", chunk):
+            para = clean_inline(raw_para)
+            if para:
+                out.append("")
+                out.append(para)
         pos = next_macro
 
     return "\n".join(out).strip() + "\n"

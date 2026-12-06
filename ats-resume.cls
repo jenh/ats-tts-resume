@@ -10,14 +10,25 @@
 %%   6. Native PDF/UA-2 tagging when compiled with LuaLaTeX (TeX Live 2025+).
 
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesClass{ats-resume}[2026/12/04 v1.0 ATS and TTS friendly resume class]
+\ProvidesClass{ats-resume}[2026/12/06 v1.1 ATS and TTS friendly resume and cover letter class]
 
+\newif\if@coverletter
+\@coverletterfalse
+\DeclareOption{coverletter}{\@coverlettertrue}
 \DeclareOption*{\PassOptionsToClass{\CurrentOption}{article}}
 \ProcessOptions\relax
-\LoadClass[10pt,letterpaper]{article}
+\if@coverletter
+  \LoadClass[10.5pt,letterpaper]{article}
+\else
+  \LoadClass[10pt,letterpaper]{article}
+\fi
 
 \RequirePackage{iftex}
-\RequirePackage[top=0.5in,bottom=0.5in,left=0.6in,right=0.6in]{geometry}
+\if@coverletter
+  \RequirePackage[top=0.65in,bottom=0.65in,left=0.75in,right=0.75in]{geometry}
+\else
+  \RequirePackage[top=0.5in,bottom=0.5in,left=0.6in,right=0.6in]{geometry}
+\fi
 \RequirePackage[none]{hyphenat}
 \RequirePackage{xcolor}
 \RequirePackage{titlesec}
@@ -56,7 +67,11 @@
 \pagestyle{empty}
 \raggedright
 \setlength{\parindent}{0pt}
-\setlength{\parskip}{3pt}
+\if@coverletter
+  \setlength{\parskip}{7pt}
+\else
+  \setlength{\parskip}{3pt}
+\fi
 \emergencystretch=2em
 
 % Tight, readable list spacing compatible with TeX Live 2026 latex-lab tagging.
@@ -92,7 +107,11 @@
 
 \newcommand{\resumename}[1]{%
   \renewcommand{\@resumename}{#1}%
-  \hypersetup{pdftitle={#1 - Resume},pdfauthor={#1}}%
+  \if@coverletter
+    \hypersetup{pdftitle={#1 - Cover Letter},pdfauthor={#1}}%
+  \else
+    \hypersetup{pdftitle={#1 - Resume},pdfauthor={#1}}%
+  \fi
 }
 \newcommand{\resumesubtitle}[1]{\renewcommand{\@resumesubtitle}{#1}}
 \newcommand{\resumecontact}[1]{\renewcommand{\@resumecontact}{#1}}
@@ -109,7 +128,13 @@
     \vspace{2pt}%
     {\fontsize{9.5}{12}\selectfont\color{resmuted}\@resumecontact}\par
   \fi
-  \vspace{4pt}%
+  \if@coverletter
+    \vspace{4pt}%
+    {\color{resrule}\hrule height 0.6pt}%
+    \vspace{10pt}%
+  \else
+    \vspace{4pt}%
+  \fi
 }
 
 % Experience entries in strict linear reading order (never split into columns).
@@ -144,6 +169,24 @@
   \if\relax\detokenize{#2}\relax\else\ --- #2\fi
   \if\relax\detokenize{#3}\relax\else \resumesep {\color{resmuted}#3}\fi
   \par
+}
+
+% Cover letter fields (linear reading order, zero tables).
+\newcommand{\letterdate}[1]{%
+  {\fontsize{9.5}{12}\selectfont\color{resmuted}#1}\par
+}
+\newcommand{\letterrecipient}[1]{%
+  {\color{restext}#1}\par
+}
+\newcommand{\letteropening}[1]{%
+  \vspace{2pt}%
+  {\bfseries #1}\par
+}
+\newcommand{\letterclosing}[2]{%
+  \vspace{4pt}%
+  #1\par
+  \vspace{6pt}%
+  {\bfseries #2}\par
 }
 
 \endinput

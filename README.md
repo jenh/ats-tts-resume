@@ -1,6 +1,14 @@
-# ATS & TTS Friendly LaTeX Resume Template
+# ATS & TTS Friendly LaTeX Resume & Cover Letter Template
 
-A clean, single-column LaTeX resume template built from scratch to pass strict Applicant Tracking Systems (Greenhouse, Workday, Lever, iCIMS) **and** read accurately in screen readers and Text-to-Speech (TTS) tools.
+A clean, single-column LaTeX resume and matching cover-letter toolkit built from scratch to pass strict Applicant Tracking Systems (Greenhouse, Workday, Lever, iCIMS) **and** read accurately in screen readers and Text-to-Speech (TTS) tools. Includes per-job `variants/` management, Markdown & Typst exports, automated PDF verification, and an ethical AI tailoring skill (`skills/tailor-application`).
+
+### Fight Fire with Fire (Ethically)
+
+Employers increasingly run applications through automated ATS parsers and AI screeners that reject qualified candidates over broken PDF text, mismatched terminology, or buried experience. This toolkit puts AI on **your** side of the table—without crossing ethical lines:
+
+- **Translate, never fabricate:** [`skills/tailor-application`](skills/tailor-application/SKILL.md) maps *only* verified facts from your real career history (`background/`) to the job description's language, asks about genuine gaps instead of inventing claims, and matches your own voice from past writing samples.
+- **Zero customization tells:** Per-role folders in `variants/<company-role>/` name the compiled PDFs after you (`<your-name>-resume.pdf` and `<your-name>-cover-letter.pdf`), not the target company.
+- **Verify what machines actually read:** Every build checks the real extracted text (`pdftotext`) and PDF/UA tagging (`qpdf`) before you upload.
 
 ---
 
@@ -26,11 +34,20 @@ A clean, single-column LaTeX resume template built from scratch to pass strict A
 
 ## Files
 
-- [`ats-resume.cls`](ats-resume.cls) — The reusable resume document class.
-- [`resume.tex`](resume.tex) — Clean sample resume (Jane Filetrader) to copy and customize.
+- [`ats-resume.cls`](ats-resume.cls) — Reusable document class for resumes (`\documentclass{ats-resume}`) and matching cover letters (`\documentclass[coverletter]{ats-resume}`).
+- [`resume.tex`](resume.tex) — Base sample resume (Jane Filetrader) to copy and customize.
 - [`resume.pdf`](resume.pdf) & [`resume.md`](resume.md) — Compiled PDF/UA-2 resume and matching Markdown export.
+- [`variants/`](variants/) — Per-application folders in `variants/<slug>/<candidate>-resume.tex` and `<candidate>-cover-letter.tex` (includes the [`sample-sre-platform/`](variants/sample-sre-platform/) sample variant; all personal variants are gitignored).
+- [`background/`](background/) — Drop past resumes, cover letters, performance reviews, and project notes here for AI-assisted tailoring (gitignored except `README.md`).
+- [`skills/tailor-application/SKILL.md`](skills/tailor-application/SKILL.md) (linked from [`.agents/skills/`](.agents/skills/)) — End-to-end ethical tailoring skill that maps a job description against `background/` and builds a verified resume + cover letter.
+- [`scripts/ingest_background.py`](scripts/ingest_background.py) — Extracts plain text from `.pdf`, `.docx`, `.odt`, `.md`, `.tex`, and `.txt` files (supports `--list`, `--search`, deduplication, and size/token caps).
+- [`scripts/new_variant.py`](scripts/new_variant.py) — Creates a new tailored `.tex` file in `variants/` from `resume.tex`.
+- [`scripts/new_cover_letter.py`](scripts/new_cover_letter.py) — Creates a matching `[coverletter]` `.tex` file in `variants/` inheriting your header.
+- [`AGENTS.md`](AGENTS.md) — Instructions for AI coding assistants tailoring resumes and cover letters.
 - [`scripts/export_md.py`](scripts/export_md.py) — Exports any `ats-resume.cls` `.tex` file to clean Markdown automatically.
+- [`scripts/export_typst.py`](scripts/export_typst.py) — Converts any `ats-resume.cls` `.tex` file to Typst (`.typ`) as a lightweight fallback when TeX Live is unavailable.
 - [`scripts/check_ats.py`](scripts/check_ats.py) — Automated PDF verification script (`pdftotext` + `qpdf` tagging check + date-window advisory).
+- [`scripts/verify_variant.py`](scripts/verify_variant.py) — Verifies on disk that a tailored variant exists, is edited, and has up-to-date exports.
 - [`build.sh`](build.sh) / [`Makefile`](Makefile) — Build, Markdown export, and verification helpers.
 - [`credits.md`](credits.md) — Credits, fonts, packages, and tools attribution.
 
@@ -38,15 +55,65 @@ A clean, single-column LaTeX resume template built from scratch to pass strict A
 
 ## Quick Start
 
-### Option 1: Local Build (macOS / Linux)
+### Option 1: AI Agent Quickstart (Recommended)
 
-Requires TeX Live (2025+ recommended for `lualatex` PDF tagging) and Python 3 (`pdftotext` and `qpdf` recommended for verification):
+Works out of the box with AI coding assistants that read [`AGENTS.md`](AGENTS.md) and [`skills/tailor-application/SKILL.md`](skills/tailor-application/SKILL.md) (Antigravity, Claude Code, Codex, Gemini CLI, Cursor, etc.):
+
+1. **Gather your raw history:** Drop past resumes, cover letters, performance reviews, and project notes into [`background/`](background/) (gitignored)—or leave them in an existing folder like `~/Documents/Career`.
+2. **Open this folder in your AI agent** and paste a prompt like:
+
+   ```text
+   Follow skills/tailor-application/SKILL.md to tailor a resume and cover letter for this job description.
+   My career materials are in: background/
+   Job description:
+   <paste job description or file path>
+   ```
+
+3. **Answer any gap questions:** The agent maps requirements against your real files, asks about any missing metrics or unverified skills (never inventing claims), builds PDF/UA-2 files in `variants/<company-role>/`, and runs an ATS + JD alignment post-check.
+4. **Verify files on disk:** Run `./build.sh --verify <company-role> --max-age-minutes 15` (or check `variants/<company-role>/`) to confirm the files were freshly written and updated.
+5. *(Optional)* To invoke `/tailor-application` globally across all projects, copy or symlink `skills/tailor-application` into your global skills directory (for example, `~/.claude/skills/` or `~/.gemini/skills/`). Workspace discovery via `.agents/skills/` and `AGENTS.md` already works out of the box.
+
+> **Model & privacy tips:**
+> - Use a **coding-capable model with file and shell tools enabled**—fast or chat-only models may skip writing files or hallucinate tool completion.
+> - Career archives often contain sensitive PII, compensation/offer letters, or proprietary review details. Prefer a **local model** (`llama.cpp`, Ollama, LM Studio) or a **zero-data-retention / non-training endpoint**, or keep sensitive HR/NDA files out of your resources folder.
+> - **Fork privacy:** `background/` and `variants/` (except the `sample-sre-platform/` sample) are gitignored, **but** `resume.tex`/`resume.pdf`/`resume.md` are tracked—if you fork this repo, switch your fork to private before putting your own personal info into `resume.tex`.
+
+### Option 2: Local Build (macOS / Linux / Windows)
+
+You have two local PDF engine choices, plus Python 3 (`pdftotext` and `qpdf` recommended for verification). On Windows, run `build.sh` via **WSL** or **Git Bash**:
+
+- **Full TeX Live (`lualatex`, canonical PDF/UA-2 output):**
+  - macOS: `brew install --cask mactex-no-gui` (plus `poppler` and `qpdf`)
+  - Ubuntu/Debian: `sudo apt install texlive-luatex texlive-fonts-extra texlive-latex-extra poppler-utils qpdf`
+  - Windows: [TeX Live](https://tug.org/texlive/) or [MiKTeX](https://miktex.org/)
+- **Lightweight Fallback ([Typst](https://typst.app/), ~30 MB, no TeX Live required):**
+  - macOS/Linuxbrew: `brew install typst` | Windows: `winget install Typst.Typst`
+  - Converts `.tex` to Typst via `scripts/export_typst.py` automatically when `lualatex` is unavailable (or pass `--typst`). Great for fast local builds without a multi-GB TeX install; compile once with `lualatex` or Overleaf if you want canonical PDF/UA-2 tagging.
 
 ```bash
-./build.sh            # Builds resume.pdf, exports resume.md, and runs ATS/TTS checks
+./build.sh            # Builds resume.pdf (lualatex, or Typst fallback if TeX is absent)
+./build.sh --typst    # Forces the lightweight tex -> typst -> pdf path
 ```
 
 If you have `make` installed, `make all` runs the same build, export, and verification steps.
+
+#### Tailoring for Specific Jobs (`variants/`)
+
+Keep `resume.tex` as your clean base resume and branch job-specific versions into `variants/`:
+
+```bash
+./build.sh --new company-role              # Creates variants/company-role/<name>-resume.tex
+./build.sh --cover-letter company-role     # Creates variants/company-role/<name>-cover-letter.tex
+./build.sh company-role                    # Builds all .tex files in variants/company-role/
+./build.sh --variants                      # Builds all variants & cover letters in variants/
+./build.sh --all                           # Builds resume + all variants
+```
+
+Each variant gets its own folder (`variants/<company-role>/`) and names the output PDFs after `\resumename` (for example, `jane-filetrader-resume.pdf` and `jane-filetrader-cover-letter.pdf`) so your uploaded files never leak company slugs or customization notes. Pass `--flat` if you prefer single files directly inside `variants/`, or use `make new NAME=company-role`, `make cover-letter NAME=company-role`, and `make variants`.
+
+#### Matching Cover Letters (`[coverletter]`)
+
+`ats-resume.cls` includes a built-in `\documentclass[coverletter]{ats-resume}` mode with the same Source Sans 3 typography, blue accent header, disabled ligatures/hyphenation, and PDF/UA-2 tagging (`\letterdate`, `\letterrecipient`, `\letteropening`, `resumelist`, and `\letterclosing`). Running `./build.sh --cover-letter <company-role>` automatically inherits `\resumename`, `\resumesubtitle`, and `\resumecontact` from your tailored variant (or `resume.tex`) and exports both `.pdf` and `.md` (see [`sample-sre-platform/`](variants/sample-sre-platform/)).
 
 To inspect the exact plain text an ATS sees:
 
@@ -54,17 +121,17 @@ To inspect the exact plain text an ATS sees:
 python3 scripts/check_ats.py --dump-text resume.pdf
 ```
 
-### Option 2: VS Code, TeXstudio, or TeXShop (Local Editors)
+### Option 3: VS Code, TeXstudio, or TeXShop (Local Editors)
 
 [`resume.tex`](resume.tex) includes `% !TEX program = lualatex` at line 1, so local LaTeX editors pick up `lualatex` automatically:
 
 - **VS Code**: Install the **LaTeX Workshop** extension (`James-Yu.latex-workshop`) for live PDF preview and automatic builds on save.
 - **TeXstudio / TeXShop**: Open [`resume.tex`](resume.tex) and build as usual (`LuaLaTeX` is selected automatically).
 
-### Option 3: Overleaf (Zero Local Install)
+### Option 4: Overleaf (Zero Local Install)
 
 1. Create a blank project on Overleaf.
-2. Upload [`ats-resume.cls`](ats-resume.cls) and [`resume.tex`](resume.tex).
+2. Upload [`ats-resume.cls`](ats-resume.cls) and [`resume.tex`](resume.tex) (or a tailored resume / `[coverletter]` `.tex` from `variants/`).
 3. In Overleaf **Menu -> Compiler**, choose **LuaLaTeX** (for tagged PDF/UA-2 output) or leave **pdfLaTeX** (works out of the box too).
 4. Edit your info and download the PDF.
 
