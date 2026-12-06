@@ -73,9 +73,9 @@ Works out of the box with AI coding assistants that read [`AGENTS.md`](AGENTS.md
 4. **Verify files on disk:** Run `./build.sh --verify <company-role> --max-age-minutes 15` (or check `variants/<company-role>/`) to confirm the files were freshly written and updated.
 5. *(Optional)* To invoke `/tailor-application` globally across all projects, copy or symlink `skills/tailor-application` into your global skills directory (for example, `~/.claude/skills/` or `~/.gemini/skills/`). Workspace discovery via `.agents/skills/` and `AGENTS.md` already works out of the box.
 
-> **Model & privacy tips:**
+> **IMPORTANT: Model & privacy recommendations:**
 > - Use a **coding-capable model with file and shell tools enabled**—fast or chat-only models may skip writing files or hallucinate tool completion.
-> - Career archives often contain sensitive PII, compensation/offer letters, or proprietary review details. Prefer a **local model** (`llama.cpp`, Ollama, LM Studio) or a **zero-data-retention / non-training endpoint**, or keep sensitive HR/NDA files out of your resources folder.
+> - Career archives often contain sensitive PII, compensation/offer letters, or proprietary review details. Be sure to keep sensitive HR/NDA files out of your background/ directory and prefer a **local model** (`llama.cpp`, Ollama, LM Studio) or a **zero-data-retention / non-training endpoint**.
 > - **Fork privacy:** `background/` and `variants/` (except the `sample-sre-platform/` sample) are gitignored, **but** `resume.tex`/`resume.pdf`/`resume.md` are tracked—if you fork this repo, switch your fork to private before putting your own personal info into `resume.tex`.
 
 ### Option 2: Local Build (macOS / Linux / Windows)
