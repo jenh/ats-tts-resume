@@ -4,6 +4,8 @@ Drop your raw career materials here so an AI assistant (via `skills/tailor-appli
 
 Personal files in this folder are **gitignored** (except this `README.md`) so your private career history stays local.
 
+> **AI assistants:** this folder may look empty to your file-search tools because its contents are gitignored. Run `python3 scripts/ingest_background.py --list` to see what is actually here, and use these files instead of asking the user to retype their history.
+
 ## Helpful Things to Drop Here
 
 - Past resumes (`.pdf`, `.docx`, `.odt`, `.md`, `.tex`, `.txt`)

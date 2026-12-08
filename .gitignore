@@ -18,6 +18,9 @@ __pycache__/
 .env
 .env.*
 
+# Variant-only mode: your real base resume stays local (see README)
+resume.local.*
+
 # Keep personal background docs out of the public template repo
 background/*
 !background/README.md
@@ -29,3 +32,7 @@ variants/sample-sre-platform/*
 !variants/sample-sre-platform/*.tex
 !variants/sample-sre-platform/*.pdf
 !variants/sample-sre-platform/*.md
+!variants/sample-sre-platform/*.txt
+
+# Personal planning notes (never commit)
+TOOLKIT_GAPS.md

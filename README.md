@@ -40,15 +40,20 @@ Employers increasingly run applications through automated ATS parsers and AI scr
 - [`variants/`](variants/) — Per-application folders in `variants/<slug>/<candidate>-resume.tex` and `<candidate>-cover-letter.tex` (includes the [`sample-sre-platform/`](variants/sample-sre-platform/) sample variant; all personal variants are gitignored).
 - [`background/`](background/) — Drop past resumes, cover letters, performance reviews, and project notes here for AI-assisted tailoring (gitignored except `README.md`).
 - [`skills/tailor-application/SKILL.md`](skills/tailor-application/SKILL.md) (linked from [`.agents/skills/`](.agents/skills/)) — End-to-end ethical tailoring skill that maps a job description against `background/` and builds a verified resume + cover letter.
-- [`scripts/ingest_background.py`](scripts/ingest_background.py) — Extracts plain text from `.pdf`, `.docx`, `.odt`, `.zip`/`.csv` (LinkedIn exports), `.md`, `.tex`, and `.txt` files, and optionally fetches public GitHub repos (`--github`, `--list`, `--search`, deduplication, and size/token caps).
-- [`scripts/new_variant.py`](scripts/new_variant.py) — Creates a new tailored `.tex` file in `variants/` from `resume.tex`.
+- [`scripts/ingest_background.py`](scripts/ingest_background.py) — Extracts plain text from `.pdf`, `.docx`, `.odt`, `.zip`/`.csv` (LinkedIn exports), `.md`, `.tex`, and `.txt` files, and optionally fetches public GitHub repos (`--github`, `--list`, `--search`, deduplication, and size/token caps). `--list` sorts by document date and tags `[GENERATED]` and `[SENSITIVE?]` files.
+- [`scripts/new_variant.py`](scripts/new_variant.py) — Creates a new tailored `.tex` file in `variants/` from `resume.tex` (or `resume.local.tex`).
 - [`scripts/new_cover_letter.py`](scripts/new_cover_letter.py) — Creates a matching `[coverletter]` `.tex` file in `variants/` inheriting your header.
 - [`AGENTS.md`](AGENTS.md) — Instructions for AI coding assistants tailoring resumes and cover letters.
 - [`scripts/export_md.py`](scripts/export_md.py) — Exports any `ats-resume.cls` `.tex` file to clean Markdown automatically.
+- [`scripts/export_txt.py`](scripts/export_txt.py) — Exports plain text with no Markdown, for pasting into application form fields.
+- [`scripts/lint_tex.py`](scripts/lint_tex.py) — Catches truncated or unbalanced `.tex` sources and markup left in exports.
+- [`scripts/check_provenance.py`](scripts/check_provenance.py) — Checks that every claim in a tailored variant traces to your real files. Invented employers, titles, credentials, or job-description jargon copied onto your resume fail the build; it has no built-in vocabulary, so it works for any field or language.
+- [`scripts/check_letter.py`](scripts/check_letter.py) / [`scripts/check_overlap.py`](scripts/check_overlap.py) — Cover-letter advisories (length, em dashes, clichés, `\today`) and repeated text across a variant's documents.
 - [`scripts/export_typst.py`](scripts/export_typst.py) — Converts any `ats-resume.cls` `.tex` file to Typst (`.typ`) as a lightweight fallback when TeX Live is unavailable.
-- [`scripts/check_ats.py`](scripts/check_ats.py) — Automated PDF verification script (`pdftotext` + `qpdf` tagging check + date-window advisory).
+- [`scripts/check_ats.py`](scripts/check_ats.py) — Automated PDF verification script (`pdftotext` + `qpdf` tagging check, date-window and field-parsing advisories, optional JD keyword coverage).
 - [`scripts/verify_variant.py`](scripts/verify_variant.py) — Verifies on disk that a tailored variant exists, is edited, and has up-to-date exports.
 - [`build.sh`](build.sh) / [`Makefile`](Makefile) — Build, Markdown export, and verification helpers.
+- [`tests/`](tests/) — Toolkit test suite (`make test` or `python3 -m unittest discover -s tests`). Uses only the Python standard library; tests that compile PDFs skip automatically when `lualatex`, `typst`, or `pdftotext` aren't installed.
 - [`credits.md`](credits.md) — Credits, fonts, packages, and tools attribution.
 
 ---
@@ -71,14 +76,14 @@ Works out of the box with AI coding assistants that read [`AGENTS.md`](AGENTS.md
    <paste job description or file path>
    ```
 
-3. **Answer any gap questions:** The agent maps requirements against your real files, asks about any missing metrics or unverified skills (never inventing claims), builds PDF/UA-2 files in `variants/<company-role>/`, and runs an ATS + JD alignment post-check.
-4. **Verify files on disk:** Run `./build.sh --verify <company-role> --max-age-minutes 15` (or check `variants/<company-role>/`) to confirm the files were freshly written and updated.
+3. **Answer any gap questions:** The agent maps requirements against your real files, asks about any missing metrics or unverified skills (never inventing claims), builds PDF/UA-2 files in `variants/<company-role>/`, and runs an ATS + JD alignment post-check. `--verify` also fact-checks the result against your files (plain code, no AI involved), so if a model invents a credential, employer, or title, or copies terms from the job description that aren't in your history, the check fails even when the model ignores its instructions. Anything true that isn't in your files goes in `variants/<company-role>/confirmed.md`, in your own words. If your career files live outside the repo, list the folder in `variants/<company-role>/sources.txt`.
+4. **Verify files on disk:** Run `./build.sh --verify <company-role> --max-age-minutes 15` (or check `variants/<company-role>/`) to confirm the variant was edited this session and every `.pdf`/`.md`/`.txt` is newer than its `.tex` source.
 5. *(Optional)* To invoke `/tailor-application` globally across all projects, copy or symlink `skills/tailor-application` into your global skills directory (for example, `~/.claude/skills/` or `~/.gemini/skills/`). Workspace discovery via `.agents/skills/` and `AGENTS.md` already works out of the box.
 
 > **IMPORTANT: Model & privacy recommendations:**
 > - Use a **coding-capable model with file and shell tools enabled**—fast or chat-only models may skip writing files or hallucinate tool completion.
 > - Career archives often contain sensitive PII, compensation/offer letters, or proprietary review details. Be sure to keep sensitive HR/NDA files out of your background/ directory and prefer a **local model** (`llama.cpp`, Ollama, LM Studio) or a **zero-data-retention / non-training endpoint**.
-> - **Fork privacy:** `background/` and `variants/` (except the `sample-sre-platform/` sample) are gitignored, **but** `resume.tex`/`resume.pdf`/`resume.md` are tracked—if you fork this repo, switch your fork to private before putting your own personal info into `resume.tex`.
+> - **Fork privacy:** `background/` and `variants/` (except the `sample-sre-platform/` sample) are gitignored, **but** `resume.tex`/`resume.pdf`/`resume.md` are tracked—if you fork this repo, either switch your fork to private before putting your own personal info into `resume.tex`, or use **variant-only mode**: keep `resume.tex` as the sample and put your real base resume in `resume.local.tex` (gitignored). `--new`, `--cover-letter`, `--verify`, and `./build.sh` pick it up automatically.
 
 ### Option 2: Local Build (macOS / Linux / Windows)
 
@@ -91,6 +96,8 @@ You have two local PDF engine choices, plus Python 3 (`pdftotext` and `qpdf` rec
 - **Lightweight Fallback ([Typst](https://typst.app/), ~30 MB, no TeX Live required):**
   - macOS/Linuxbrew: `brew install typst` | Windows: `winget install Typst.Typst`
   - Converts `.tex` to Typst via `scripts/export_typst.py` automatically when `lualatex` is unavailable (or pass `--typst`). Great for fast local builds without a multi-GB TeX install; compile once with `lualatex` or Overleaf if you want canonical PDF/UA-2 tagging.
+  - **Font:** Typst needs [Source Sans 3](https://github.com/adobe-fonts/source-sans) (SIL Open Font License) to match LuaLaTeX's line breaks and page count. `build.sh` looks in `fonts/`, TeX Live, and system fonts, and warns if it's missing (the wider fallback font can push a 1-page resume onto 2 pages). Drop the `.otf` files into `fonts/` to fix it.
+  - If `typst` (or `lualatex`) isn't on your `PATH`, point the build at it: `TYPST=/path/to/typst ./build.sh` (or `LATEX=/path/to/lualatex`).
 
 ```bash
 ./build.sh            # Builds resume.pdf (lualatex, or Typst fallback if TeX is absent)
@@ -106,12 +113,24 @@ Keep `resume.tex` as your clean base resume and branch job-specific versions int
 ```bash
 ./build.sh --new company-role              # Creates variants/company-role/<name>-resume.tex
 ./build.sh --cover-letter company-role     # Creates variants/company-role/<name>-cover-letter.tex
-./build.sh company-role                    # Builds all .tex files in variants/company-role/
+./build.sh company-role                    # Builds .pdf + .md + .txt for all .tex files in variants/company-role/
+./build.sh --verify company-role           # Checks exports are fresh, no placeholders or leftover markup
+./build.sh --overlap company-role          # Flags sentences repeated across resume, letter, and answer drafts
+./build.sh --provenance company-role       # Checks every claim traces to your base resume or background/ files
 ./build.sh --variants                      # Builds all variants & cover letters in variants/
 ./build.sh --all                           # Builds resume + all variants
 ```
 
-Each variant gets its own folder (`variants/<company-role>/`) and names the output PDFs after `\resumename` (for example, `jane-filetrader-resume.pdf` and `jane-filetrader-cover-letter.pdf`) so your uploaded files never leak company slugs or customization notes. Pass `--flat` if you prefer single files directly inside `variants/`, or use `make new NAME=company-role`, `make cover-letter NAME=company-role`, and `make variants`.
+Each variant gets its own folder (`variants/<company-role>/`) and names the output PDFs after `\resumename` (for example, `jane-filetrader-resume.pdf` and `jane-filetrader-cover-letter.pdf`) so your uploaded files never leak company slugs or customization notes. If your base resume still holds the sample persona, pass `--name "Your Name"` (or keep your real resume in `resume.local.tex`). Pass `--flat` if you prefer single files directly inside `variants/`, or use `make new NAME=company-role [CANDIDATE="Your Name"]`, `make cover-letter NAME=company-role`, and `make variants`.
+
+#### Plain Text for Application Forms (`.txt`)
+
+Application forms often have paste-in fields ("Paste resume", "Cover letter", "Additional information") that take plain text, where Markdown's `**bold**` and `[links](...)` show up literally. Every build also writes a `.txt` next to the `.md`, with plain-caps headings, `- ` bullets, one `Title | Company | Dates` line per role, contact details on separate lines, and short readable URLs (`github.com/you/repo`) in place of full links:
+
+```bash
+./build.sh --txt variants/company-role/<name>-cover-letter.tex --body-only   # Start at the greeting (forms collect name/date)
+./build.sh --txt company-role --ascii                                       # Straight quotes and '-' dashes for picky fields
+```
 
 #### Matching Cover Letters (`[coverletter]`)
 
@@ -124,7 +143,11 @@ Want to use the toolkit purely deterministically—or audit an existing PDF from
 ```bash
 python3 scripts/check_ats.py path/to/any-resume.pdf              # Checks PUA glyphs, ligatures, hyphen splits, PDF/UA tags & date windows
 python3 scripts/check_ats.py --dump-text path/to/any-resume.pdf  # Prints the exact plain text an ATS extracts
+python3 scripts/check_ats.py --fields path/to/any-resume.pdf     # Shows the title/org/dates a field parser would pick out
+python3 scripts/check_ats.py path/to/any-resume.pdf --keywords job_description.txt  # Which top JD terms appear
 ```
+
+Beyond text extraction, `check_ats.py` warns about fields that parse badly: a year inside a job title (read as a start date), commas or two companies in the organization field (truncated by comma-splitting parsers), and title/company/date lines that wrap onto two lines.
 
 ### Option 3: VS Code, TeXstudio, or TeXShop (Local Editors)
 
@@ -144,7 +167,9 @@ python3 scripts/check_ats.py --dump-text path/to/any-resume.pdf  # Prints the ex
 
 ## Tips Before Submitting to Greenhouse / Workday
 
-- **Recent experience window**: Keep dated roles focused on the last **10–15 years**; summarize earlier roles in an undated **Earlier Career Highlights** section (included in [`resume.tex`](resume.tex)) and keep graduation years optional.
+- **Recent experience window**: Keep dated roles focused on the last **10–15 years**; summarize earlier roles in an undated **Earlier Career Highlights** section (included in [`resume.tex`](resume.tex)) and keep graduation years optional. `check_ats.py` flags roles that *ended* before the window.
+- **Paste-in fields**: Use the generated `.txt` (not `.md`) for plain-text form fields.
+- **Check the employer's AI policy**: Some employers publish guidance for candidates using AI tools (for example, drafting first and using AI only to refine). The tailoring skill checks for one and follows it.
 - **Standard headings**: Stick to `Summary`, `Skills`, `Experience`, `Education`, `Certifications`, and `Publications & Patents`.
 - **Plain acronyms**: Write `LaTeX` as plain text, not `\LaTeX` (which extracts as `LATEX` or spaced letters).
 - **Verify every export**: Run `python3 scripts/check_ats.py resume.pdf` before uploading.

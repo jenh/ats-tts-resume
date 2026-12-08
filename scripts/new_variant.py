@@ -11,6 +11,40 @@ from pathlib import Path
 from export_md import parse_command_args, strip_comments
 
 
+SAMPLE_PERSONAS = ("Jane Filetrader", "Alex Rivera")
+
+
+def default_base_resume(repo_root: Path) -> Path:
+    """Prefer an untracked resume.local.tex (variant-only mode for public forks) over resume.tex."""
+    local = repo_root / "resume.local.tex"
+    return local if local.exists() else repo_root / "resume.tex"
+
+
+def resume_name_from_tex(source: Path) -> str | None:
+    """Return the raw \\resumename{...} value from a .tex file, if present."""
+    if not source.exists():
+        return None
+    tex = strip_comments(source.read_text(encoding="utf-8"))
+    m = re.search(r"\\resumename\b", tex)
+    if not m:
+        return None
+    try:
+        args, _ = parse_command_args(tex, m.end(), 1)
+    except ValueError:
+        return None
+    return args[0].strip()
+
+
+def warn_if_sample_persona(name: str | None, flag_hint: str = "--name \"Your Name\"") -> None:
+    """Tell the user when output files would be named after the template's sample persona."""
+    if name and name in SAMPLE_PERSONAS:
+        print(
+            f"WARNING: The base resume still uses the sample persona '{name}', so files are named after it.\n"
+            f"  Pass {flag_hint}, or keep your real resume in an untracked resume.local.tex (variant-only mode).",
+            file=sys.stderr,
+        )
+
+
 def slugify_name(raw_name: str) -> str:
     """Convert a candidate name like 'Jane Filetrader' into 'jane-filetrader'."""
     cleaned = re.sub(r"[^A-Za-z0-9]+", "-", raw_name.strip().lower()).strip("-")
@@ -19,18 +53,8 @@ def slugify_name(raw_name: str) -> str:
 
 def candidate_slug_from_tex(source: Path) -> str:
     """Extract a safe lowercase slug from \\resumename{...}, falling back to 'resume'."""
-    if not source.exists():
-        return "resume"
-    tex = strip_comments(source.read_text(encoding="utf-8"))
-    m = re.search(r"\\resumename\b", tex)
-    if not m:
-        return "resume"
-    try:
-        args, _ = parse_command_args(tex, m.end(), 1)
-    except ValueError:
-        return "resume"
-    slug = slugify_name(args[0])
-    return slug
+    name = resume_name_from_tex(source)
+    return slugify_name(name) if name else "resume"
 
 
 def normalize_variant_slug(name: str, variants_dir: Path) -> Path:
@@ -61,6 +85,7 @@ def resolve_destination(
     source: Path,
     flat: bool = False,
     filename: str | None = None,
+    candidate_name: str | None = None,
 ) -> Path:
     """Resolve target .tex path inside variants/."""
     rel = normalize_variant_slug(name, variants_dir)
@@ -70,7 +95,7 @@ def resolve_destination(
     if filename:
         stem = Path(filename).with_suffix("").name
     else:
-        cand = candidate_slug_from_tex(source)
+        cand = slugify_name(candidate_name) if candidate_name else candidate_slug_from_tex(source)
         stem = "resume" if cand == "resume" else f"{cand}-resume"
     return variants_dir / rel / f"{stem}.tex"
 
@@ -100,14 +125,20 @@ def main() -> int:
     repo_root = Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "name",
+        "variant",
         help="Variant slug or path (e.g., acme-backend-engineer)",
     )
     parser.add_argument(
         "--source",
         type=Path,
-        default=repo_root / "resume.tex",
-        help="Source .tex template to copy (default: resume.tex)",
+        default=None,
+        help="Source .tex template to copy (default: resume.local.tex if present, else resume.tex)",
+    )
+    parser.add_argument(
+        "--name",
+        default=None,
+        help='Candidate name for output filenames (e.g., --name "Robin Doe" -> robin-doe-resume.tex); '
+        "defaults to \\resumename in the source",
     )
     parser.add_argument(
         "--filename",
@@ -122,13 +153,18 @@ def main() -> int:
     args = parser.parse_args()
 
     variants_dir = repo_root / "variants"
+    if args.source is None:
+        args.source = default_base_resume(repo_root)
+    if not args.name and not args.filename and not args.flat:
+        warn_if_sample_persona(resume_name_from_tex(args.source))
     try:
         dest = resolve_destination(
-            args.name,
+            args.variant,
             variants_dir,
             args.source,
             flat=args.flat,
             filename=args.filename,
+            candidate_name=args.name,
         )
         create_variant(args.source, dest)
     except (ValueError, FileNotFoundError, FileExistsError) as exc:

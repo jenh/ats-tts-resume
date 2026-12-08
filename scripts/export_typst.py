@@ -101,6 +101,7 @@ def clean_inline_typst(text: str) -> str:
     text = text.replace("\\resumesep", " | ")
     text = text.replace("\\par", "")
     text = text.replace("\\&", "&").replace("\\%", "%").replace("\\$", "$")
+    text = text.replace("\\#", "#").replace("\\_", "_").replace("\\{", "{").replace("\\}", "}")
     text = text.replace("---", " \u2014 ").replace("--", "\u2013")
     text = re.sub(r"\s+\|\s+", " | ", text)
     text = re.sub(r"\s*\u2014\s*", " \u2014 ", text)

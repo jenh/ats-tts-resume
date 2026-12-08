@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from export_md import parse_command_args, strip_comments
-from new_variant import normalize_variant_slug, slugify_name
+from new_variant import default_base_resume, normalize_variant_slug, slugify_name, warn_if_sample_persona
 
 
 TEMPLATE = """% !TEX program = lualatex
@@ -53,6 +53,12 @@ Closing paragraph: reiterate enthusiasm and invite a conversation.
 
 \\end{{document}}
 """
+
+
+def display_path(path: Path, repo_root: Path) -> str:
+    """Repo-relative path when possible (a --source may live outside the repo)."""
+    path = path.resolve()
+    return path.relative_to(repo_root).as_posix() if path.is_relative_to(repo_root) else path.as_posix()
 
 
 def extract_header(source: Path) -> tuple[str, str, str]:
@@ -99,7 +105,7 @@ def pick_header_source(
     if flat_resume.exists():
         return flat_resume
 
-    return repo_root / "resume.tex"
+    return default_base_resume(repo_root)
 
 
 def resolve_cover_letter_dest(
@@ -127,14 +133,20 @@ def main() -> int:
     repo_root = Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "name",
+        "variant",
         help="Variant slug or path (e.g., acme-backend-engineer)",
     )
     parser.add_argument(
         "--source",
         type=Path,
         default=None,
-        help="Source .tex file to copy header fields from (defaults to matching variant or resume.tex)",
+        help="Source .tex file to copy header fields from "
+        "(defaults to the matching variant resume, then resume.local.tex, then resume.tex)",
+    )
+    parser.add_argument(
+        "--name",
+        default=None,
+        help='Candidate name for the output filename (e.g., --name "Robin Doe" -> robin-doe-cover-letter.tex)',
     )
     parser.add_argument(
         "--filename",
@@ -150,12 +162,14 @@ def main() -> int:
 
     variants_dir = repo_root / "variants"
     try:
-        variant_rel = normalize_variant_slug(args.name, variants_dir)
+        variant_rel = normalize_variant_slug(args.variant, variants_dir)
         source = pick_header_source(repo_root, variant_rel, variants_dir, args.source)
         if not source.exists():
             raise FileNotFoundError(f"Header source .tex not found: {source}")
         name, subtitle, contact = extract_header(source)
-        dest = resolve_cover_letter_dest(variant_rel, variants_dir, name, args.flat, args.filename)
+        if not args.name and not args.filename and not args.flat:
+            warn_if_sample_persona(name)
+        dest = resolve_cover_letter_dest(variant_rel, variants_dir, args.name or name, args.flat, args.filename)
         if dest.exists():
             raise FileExistsError(f"Cover letter already exists (refusing to overwrite): {dest}")
     except (ValueError, FileNotFoundError, FileExistsError) as exc:
@@ -166,7 +180,7 @@ def main() -> int:
     content = TEMPLATE.format(
         variant_label=variant_rel.as_posix(),
         rel_dest=rel_dest.as_posix(),
-        source_name=source.relative_to(repo_root).as_posix(),
+        source_name=display_path(source, repo_root),
         name=name,
         subtitle=subtitle,
         contact=contact,
@@ -174,7 +188,7 @@ def main() -> int:
 
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(content, encoding="utf-8")
-    print(f"Created {rel_dest} (header from {source.relative_to(repo_root)})")
+    print(f"Created {rel_dest} (header from {display_path(source, repo_root)})")
     print(f"Next: edit {rel_dest}, then run ./build.sh {rel_dest}")
     return 0
 

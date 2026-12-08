@@ -78,9 +78,14 @@ if [[ "${IS_WINDOWS_BASH}" -eq 1 ]] && command -v cygpath >/dev/null 2>&1; then
 fi
 
 LATEX="${LATEX:-lualatex}"
+TYPST="${TYPST:-typst}"
 LATEX_FLAGS="-interaction=nonstopmode -halt-on-error"
 ENGINE="${ENGINE:-auto}"
 DEFAULT_TARGETS=("resume.tex")
+# Variant-only mode: keep your real base resume in an untracked resume.local.tex.
+if [[ -f "resume.local.tex" ]]; then
+  DEFAULT_TARGETS=("resume.local.tex")
+fi
 
 usage() {
   cat <<'EOF'
@@ -90,9 +95,16 @@ Usage:
   ./build.sh --variants            Build all .tex files under variants/
   ./build.sh --all                 Build default root target and all variants
   ./build.sh --typst <target>      Build via lightweight tex->typst->pdf fallback
-  ./build.sh --verify <slug>       Verify variant files exist on disk and are not placeholders
-  ./build.sh --new <name> [--flat] Create variants/<name>/<candidate>-resume.tex
-  ./build.sh --cover-letter <name> [--flat]
+  ./build.sh --verify <slug> [--max-age-minutes N] [--sources DIR...]
+                                   Verify files, freshness, residue, and claim provenance
+  ./build.sh --txt <target> [--body-only] [--ascii]
+                                   Re-export plain text for paste-in form fields (no PDF build)
+  ./build.sh --overlap <slug>      Report repeated sentences across the variant's documents
+  ./build.sh --provenance <slug> [--sources DIR...]
+                                   Check every claim traces to the base resume, background/, or confirmed.md
+  ./build.sh --new <name> [--flat] [--name "Your Name"]
+                                   Create variants/<name>/<candidate>-resume.tex
+  ./build.sh --cover-letter <name> [--flat] [--name "Your Name"]
                                    Create variants/<name>/<candidate>-cover-letter.tex
 EOF
 }
@@ -166,27 +178,54 @@ Run 'python3 scripts/export_md.py ${stem}.tex' first, explain why lualatex faile
 EOF
 }
 
+is_cover_letter() {
+  grep -qE '^[^%]*\\documentclass\[[^]]*coverletter' "$1"
+}
+
+# Markdown + plain-text exports, then ATS checks (and letter advisories for cover letters).
+export_and_check() {
+  local tex_path="$1"
+  local stem="${tex_path%.tex}"
+  "${PYTHON}" "${ROOT_DIR}/scripts/export_md.py" "${tex_path}"
+  "${PYTHON}" "${ROOT_DIR}/scripts/export_txt.py" "${tex_path}"
+  if is_cover_letter "${tex_path}"; then
+    "${PYTHON}" "${ROOT_DIR}/scripts/check_letter.py" "${tex_path}"
+  fi
+  "${PYTHON}" "${ROOT_DIR}/scripts/check_ats.py" "${stem}.pdf"
+}
+
 build_with_typst() {
   local tex_path="$1"
   local stem="${tex_path%.tex}"
   local typ_path="${stem}.typ"
-  if ! command -v typst >/dev/null 2>&1; then
+  if ! command -v "${TYPST}" >/dev/null 2>&1; then
     print_missing_engine_guidance
     return 1
   fi
   local typst_font_args=()
   shopt -s nullglob
-  for fdir in /usr/local/texlive/*/texmf-dist/fonts/opentype/adobe/sourcesans /usr/share/texmf*/fonts/opentype/adobe/sourcesans /usr/share/fonts/opentype/sourcesans; do
+  # fonts/ (repo-local, e.g. Source Sans 3 OTFs, SIL Open Font License) is searched first.
+  for fdir in "${ROOT_DIR}/fonts" /usr/local/texlive/*/texmf-dist/fonts/opentype/adobe/sourcesans /usr/share/texmf*/fonts/opentype/adobe/sourcesans /usr/share/fonts/opentype/sourcesans; do
     if [[ -d "${fdir}" ]]; then
       typst_font_args+=(--font-path "${fdir}")
     fi
   done
   shopt -u nullglob
+  # Capture first: piping into `grep -q` can SIGPIPE typst, which pipefail reports as "not found".
+  local typst_fonts_list
+  typst_fonts_list="$("${TYPST}" fonts "${typst_font_args[@]+"${typst_font_args[@]}"}" 2>/dev/null || true)"
+  if ! grep -qx "Source Sans 3" <<< "${typst_fonts_list}"; then
+    cat >&2 <<FONTWARN
+[WARN] Typst cannot find the "Source Sans 3" font, so it will substitute a wider fallback (Helvetica Neue/Arial).
+       Page count and line wrapping will differ from LuaLaTeX: a 1-page resume may spill onto 2 pages.
+       Fix: put the Source Sans 3 .otf/.ttf files (SIL Open Font License, github.com/adobe-fonts/source-sans)
+       in ${ROOT_DIR}/fonts/, or install them system-wide, then rebuild.
+FONTWARN
+  fi
   echo "==> Building ${stem}.pdf with Typst fallback (${typ_path})..."
   "${PYTHON}" "${ROOT_DIR}/scripts/export_typst.py" "${tex_path}" -o "${typ_path}"
-  typst compile "${typst_font_args[@]}" "${typ_path}" "${stem}.pdf"
-  "${PYTHON}" "${ROOT_DIR}/scripts/export_md.py" "${tex_path}"
-  "${PYTHON}" "${ROOT_DIR}/scripts/check_ats.py" "${stem}.pdf"
+  "${TYPST}" compile "${typst_font_args[@]+"${typst_font_args[@]}"}" "${typ_path}" "${stem}.pdf"
+  export_and_check "${tex_path}"
 }
 
 build_tex() {
@@ -197,13 +236,16 @@ build_tex() {
   out_dir="$(dirname "${tex_path}")"
   stem="${tex_path%.tex}"
 
+  # Catch truncated/unbalanced sources (e.g. a missing '}' in \end{document}) before any engine runs.
+  "${PYTHON}" "${ROOT_DIR}/scripts/lint_tex.py" "${tex_path}" >/dev/null
+
   if [[ "${ENGINE}" == "typst" ]]; then
     build_with_typst "${tex_path}"
     return $?
   fi
 
   if ! command -v "${LATEX}" >/dev/null 2>&1; then
-    if [[ "${ENGINE}" == "auto" ]] && command -v typst >/dev/null 2>&1; then
+    if [[ "${ENGINE}" == "auto" ]] && command -v "${TYPST}" >/dev/null 2>&1; then
       echo "==> ${LATEX} not found; falling back to Typst (tex -> typst -> pdf)..."
       build_with_typst "${tex_path}"
       return $?
@@ -215,7 +257,7 @@ build_tex() {
   echo "==> Building ${stem}.pdf with ${LATEX}..."
   if ! (TEXINPUTS="${texinputs_val}" "${LATEX}" ${LATEX_FLAGS} -output-directory="${out_dir}" "${tex_path}" >/dev/null \
      && TEXINPUTS="${texinputs_val}" "${LATEX}" ${LATEX_FLAGS} -output-directory="${out_dir}" "${tex_path}" >/dev/null); then
-    if [[ "${ENGINE}" == "auto" ]] && command -v typst >/dev/null 2>&1; then
+    if [[ "${ENGINE}" == "auto" ]] && command -v "${TYPST}" >/dev/null 2>&1; then
       echo "==> ${LATEX} failed (likely sandboxed font-cache restrictions); falling back to Typst..."
       build_with_typst "${tex_path}"
       return $?
@@ -228,8 +270,7 @@ build_tex() {
     return 1
   fi
 
-  "${PYTHON}" "${ROOT_DIR}/scripts/export_md.py" "${tex_path}"
-  "${PYTHON}" "${ROOT_DIR}/scripts/check_ats.py" "${stem}.pdf"
+  export_and_check "${tex_path}"
 }
 
 if [[ "${1:-}" == "--typst" ]]; then
@@ -266,10 +307,54 @@ else
     --verify)
       shift
       if [[ "${#}" -eq 0 ]]; then
-        echo "ERROR: --verify requires a variant slug (e.g., ./build.sh --verify acme-backend-engineer)" >&2
+        echo "ERROR: --verify requires a variant slug (e.g., ./build.sh --verify acme-backend-engineer)." >&2
+        echo "It checks a finished variant, so run it last; start with: python3 scripts/ingest_background.py --list" >&2
         exit 1
       fi
       "${PYTHON}" "${ROOT_DIR}/scripts/verify_variant.py" "$@"
+      exit $?
+      ;;
+    --txt)
+      shift
+      txt_opts=()
+      txt_targets=()
+      while [[ "${#}" -gt 0 ]]; do
+        case "$1" in
+          -o|--output) txt_opts+=("$1" "${2:-}"); shift ;;
+          -*) txt_opts+=("$1") ;;
+          *) txt_targets+=("$1") ;;
+        esac
+        shift
+      done
+      if [[ "${#txt_targets[@]}" -eq 0 ]]; then
+        echo "ERROR: --txt requires a target (e.g., ./build.sh --txt acme-backend-engineer --body-only)" >&2
+        exit 1
+      fi
+      for arg in "${txt_targets[@]}"; do
+        resolved_block="$(resolve_target "${arg}")"
+        while IFS= read -r resolved; do
+          "${PYTHON}" "${ROOT_DIR}/scripts/export_txt.py" "${resolved}" "${txt_opts[@]+"${txt_opts[@]}"}"
+        done <<< "${resolved_block}"
+      done
+      exit 0
+      ;;
+    --provenance)
+      shift
+      if [[ "${#}" -eq 0 ]]; then
+        echo "ERROR: --provenance requires a variant slug (e.g., ./build.sh --provenance acme-backend-engineer)." >&2
+        echo "It checks a finished variant, so run it last; start with: python3 scripts/ingest_background.py --list" >&2
+        exit 1
+      fi
+      "${PYTHON}" "${ROOT_DIR}/scripts/check_provenance.py" "$@"
+      exit $?
+      ;;
+    --overlap)
+      shift
+      if [[ "${#}" -eq 0 ]]; then
+        echo "ERROR: --overlap requires a variant slug (e.g., ./build.sh --overlap acme-backend-engineer)" >&2
+        exit 1
+      fi
+      "${PYTHON}" "${ROOT_DIR}/scripts/check_overlap.py" "$@"
       exit $?
       ;;
     --variants)
