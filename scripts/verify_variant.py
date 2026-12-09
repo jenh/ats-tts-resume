@@ -23,6 +23,7 @@ from check_provenance import (
     no_variant_message,
     unresolved_message,
 )
+from export_md import is_cover_letter
 from lint_tex import lint_tex_source, output_residue
 
 PLACEHOLDER_STRINGS = (
@@ -146,7 +147,7 @@ def main() -> int:
             if marker in text:
                 errors.append(f"{tex.name} still contains unedited placeholder text: {marker!r}")
 
-        if not tex.stem.endswith("cover-letter") and base_body and strip_comment_lines(text) == base_body:
+        if not is_cover_letter(text) and base_body and strip_comment_lines(text) == base_body:
             errors.append(f"{tex.name} is identical to {base_resume_tex.name} (copied without any tailoring edits)")
 
         md = tex.with_suffix(".md")
@@ -199,18 +200,20 @@ def main() -> int:
         # Provenance: every high-risk claim, employer, and title must trace to a real source file.
         findings, corpus = check_folder(folder, default_sources(repo_root, folder, args.sources), base_resume_path(repo_root))
         infos.append(f"Provenance evidence: {len(corpus.files)} source file(s); {len(corpus.excluded)} generated file(s) ignored")
-        # Unresolved provenance warnings block PASS too: weak models read a final PASS as "warnings don't matter".
+        # Provenance: FAIL blocks (fabricated employers/titles/credentials/JD echoes); WARN is advisory for review.
         for f in findings:
             detail = f" ({f.detail})" if f.detail else ""
-            if f.level in ("FAIL", "WARN"):
-                errors.append(f"PROVENANCE {f.level}: {f.doc}: {f.category} not found in any source: {f.claim!r}{detail}")
+            if f.level == "FAIL":
+                errors.append(f"PROVENANCE FAIL: {f.doc}: {f.category} not found in any source: {f.claim!r}{detail}")
+            elif f.level == "WARN":
+                warnings.append(f"PROVENANCE WARN: {f.doc}: {f.category} not found verbatim in sources: {f.claim!r}{detail}")
             elif f.level == "REVIEW":
                 infos.append(f"Review: {f.doc}: job-description term used about the employer (fine if so): {f.claim!r}")
             else:
                 confirmed_only.append(f"{f.doc}: {f.category} supported only by {CONFIRMED_FILE}: {f.claim!r}")
         fails = sum(f.level == "FAIL" for f in findings)
         warns = sum(f.level == "WARN" for f in findings)
-        if fails or warns:
+        if fails:
             errors.append(unresolved_message(folder.name, fails, warns))
 
     for i in infos:
@@ -221,6 +224,10 @@ def main() -> int:
         print(f"  [CONFIRM WITH USER] {c}")
     for e in errors:
         print(f"  [FAIL] {e}", file=sys.stderr)
+    print(
+        f"Summary: {len(errors)} blocking ([FAIL]), {len(warnings)} advisory ([WARN]), "
+        f"{len(confirmed_only)} confirmation(s) ([CONFIRM WITH USER])."
+    )
 
     if errors:
         return 1

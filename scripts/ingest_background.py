@@ -9,6 +9,7 @@ import csv
 import hashlib
 import io
 import json
+import os
 import re
 import signal
 import subprocess
@@ -374,7 +375,8 @@ def fetch_github_summary(
 def iter_sources(paths: list[Path]) -> list[Path]:
     """Discover supported source documents from files or folders, newest modified first.
 
-    main() re-sorts these by document date hint (filename/text) before listing or printing.
+    Follows symlinked subdirectories with inode cycle protection so symlinked archives (e.g.
+    background/background/) are never silently skipped. main() re-sorts by document date hint.
     """
     files: list[Path] = []
     for target in paths:
@@ -386,15 +388,42 @@ def iter_sources(paths: list[Path]) -> list[Path]:
             continue
         if not target.is_dir():
             continue
-        for p in target.rglob("*"):
-            if not p.is_file():
+        visited_dirs: set[tuple[int, int]] = set()
+        for dirpath, dirnames, filenames in os.walk(target, followlinks=True):
+            try:
+                st = os.stat(dirpath)
+            except OSError:
+                dirnames[:] = []
                 continue
-            if any(part.startswith(".") for part in p.relative_to(target).parts):
+            dir_id = (st.st_dev, st.st_ino)
+            if dir_id in visited_dirs:
+                dirnames[:] = []
                 continue
-            if p.name.lower() in SKIP_FILENAMES:
-                continue
-            if p.suffix.lower() in SUPPORTED_EXTS:
-                files.append(p)
+            visited_dirs.add(dir_id)
+
+            kept_dirs: list[str] = []
+            for d in dirnames:
+                if d.startswith("."):
+                    continue
+                try:
+                    sub_st = (Path(dirpath) / d).stat()
+                except OSError:
+                    continue
+                if (sub_st.st_dev, sub_st.st_ino) not in visited_dirs:
+                    kept_dirs.append(d)
+            dirnames[:] = kept_dirs
+
+            for fname in filenames:
+                if fname.startswith(".") or fname.lower() in SKIP_FILENAMES:
+                    continue
+                p = Path(dirpath) / fname
+                if p.suffix.lower() not in SUPPORTED_EXTS:
+                    continue
+                try:
+                    if p.is_file():
+                        files.append(p)
+                except OSError:
+                    continue
     return sorted(files, key=lambda p: (-p.stat().st_mtime, str(p)))
 
 

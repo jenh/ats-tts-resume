@@ -79,8 +79,8 @@ This creates `variants/<slug>/<candidate>-resume.tex` and `variants/<slug>/<cand
 
 ### 4. Tailor the Resume (`variants/<slug>/<candidate>-resume.tex`)
 
-1. **Re-anchor Summary & Subtitle:** Lead with the candidate's real role identity that aligns closest to the JD, using verified domain terms from their history.
-2. **Align Skills Order:** Reorder skill rows so the categories and verified tools most relevant to the JD appear first. Only include tools verified in their sources.
+1. **Re-anchor Summary & Subtitle:** Lead with the candidate's real role identity that aligns closest to the JD, using verified domain terms from their history. Keep each `|`, `,`, or `;` segment of `\resumesubtitle` grounded in one source window.
+2. **Align Skills Order:** Reorder skill rows so the categories and verified tools most relevant to the JD appear first. Only include tools verified in their sources. Each comma- or semicolon-separated cell in `\skillrow` is checked as an independent provenance claim—all of its content words must co-occur within a 3-line window of one source file, so don't combine two separate source phrases into one cell. You can pre-check any skill or phrase before building with `python3 scripts/check_provenance.py <slug> --probe "phrase"`.
 3. **Prioritize & Reframe Bullets:** Move the most relevant verified achievements to the top of each role. Pull concrete metrics, APIs, systems, or leadership outcomes from their resources folder that were left off `resume.tex`.
 4. **Respect ATS & TTS Layout Rules:**
    - Use only `ats-resume.cls` linear macros (`\resumecompany`, `\resumerole`, `\resumeentry`, `\skillrow`, `\detailentry`, `resumelist`).
@@ -157,16 +157,16 @@ Before handing back the final files, run a strict quality audit on the **actual 
    - Run `./build.sh --overlap <slug>` (also part of `--verify`): it flags repeated sentences and long shared phrases across the resume, cover letter, and any application-answer drafts in the folder. Rewrite repeats, especially between the letter and free-text answers.
 3. **Interactive Gap Prompt:** If any high-value JD requirements are still uncovered—or could be sharpened with real numbers, project names, or tools the user might have left out of `<resources_dir>`—present a short, specific list of follow-up questions to the user (e.g., *"I left X off because it wasn't in your files—have you worked with X, or do you have a metric for Y?"*).
 4. **Iterate if Confirmed:** Whenever the user supplies new verified facts, update `variants/<slug>/` (and `assessment.md`), re-run `./build.sh <slug>`, and confirm `Pages: 1` + `PASS` again.
-5. **Automated fact check:** `./build.sh --verify <slug>` runs `check_provenance.py`, which matches claims against the base resume, `background/`, folders in `sources.txt`, and `confirmed.md`. Files tagged `[GENERATED]` (including earlier variants and drafts) don't count as evidence. Every `[FAIL]` and `[WARN]` blocks `PASS`; warnings are not optional.
-   - `[FAIL]` (employer, title, Education/credential entry, or job-description term/phrase on the resume with no source): remove the claim, or ask the user.
-   - `[WARN]` (other terms, skills, numbers, dates with no source; job-description terms a letter presents as the candidate's experience): remove it, or ask the user whether it is true.
+5. **Automated fact check:** `./build.sh --verify <slug>` runs `check_provenance.py`, which matches claims against the base resume, `background/`, folders in `sources.txt`, and `confirmed.md`. Files tagged `[GENERATED]` (including earlier variants and drafts) don't count as evidence. `[FAIL]` blocks `PASS` (exit 1); `[WARN]` is advisory (exit 0) so you and the user can exercise judgment on truthful rephrasings without looping.
+   - `[FAIL]` (employer, title, unsupported Education/credential entry, or job-description term/phrase on the resume with no source): remove the claim, or ask the user.
+   - `[WARN]` (skills, numbers, dates, partially matched credentials, or job-description terms a letter presents as the candidate's experience): verify against the real sources; remove anything inaccurate or list uncertain items for the user—do **not** loop trying to silence benign rewordings.
    - `[REVIEW]` (job-description wording in a letter sentence about the employer): fine if the sentence really is about the employer, not the candidate.
    - Never reword a claim just to dodge the matcher, and never edit source files.
-   - **`confirmed.md` rules:** add a line only when the user states a fact in this conversation, quoting their words with the date (`2026-12-08, user: "I renewed my license in March; it's current."`). Never write facts the user did not state. Every claim supported only by `confirmed.md` is printed as `[CONFIRM WITH USER]`; show that list to the user before finishing.
+   - **`confirmed.md` rules:** add a line only when the user states a fact in this conversation, quoting their words with the date (`2026-12-08, user: "I renewed my license in March; it's current."`). Never write facts the user did not state. Every claim supported only by `confirmed.md` is printed as `[CONFIRM WITH USER]`; include that list in your reply to the user.
 
-## Output Checklist
+## Output Checklist (Stop & Reply Once Done)
 
-Before replying, run `./build.sh --verify <slug> --max-age-minutes 15` (which prints timestamps, confirms every export is newer than its source and this session edited the variant, checks exports for markup residue and repeated text, and confirms no sample/template placeholders or unedited copies of the base resume remain), then present to the user:
+Run `./build.sh --verify <slug> --max-age-minutes 60` once after tailoring, then **stop and reply to the user** (do **not** re-run the workflow from Step 0, do **not** simulate user replies to your gap questions, and do **not** loop on advisory `[WARN]` or `[CONFIRM WITH USER]` lines). Present to the user:
 1. Clickable links to `variants/<slug>/<candidate>-resume.tex`, `.pdf` (if compiled), `.md`, `.txt` (for paste-in form fields), the matching cover letter files, and `variants/<slug>/assessment.md`.
 2. A concise summary of what verified details were pulled from `<resources_dir>`, the exact `check_ats.py` results, and any remaining JD gaps or targeted follow-up questions to make the application even stronger.
-3. The provenance result, verbatim: it must end in `PASS`, and list every `[REVIEW]` and `[CONFIRM WITH USER]` line.
+3. The provenance result, verbatim (must end in `PASS`), plus any `[WARN]`, `[REVIEW]`, and `[CONFIRM WITH USER]` lines for the user to review.

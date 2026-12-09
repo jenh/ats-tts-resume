@@ -7,6 +7,7 @@ job-description jargon a model might copy onto a resume.
 
 from __future__ import annotations
 
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -131,6 +132,18 @@ class JobDescriptionEchoTest(ProvenanceCase):
         self.assertTrue(letter_findings)
         self.assertEqual({f.level for f in letter_findings}, {"REVIEW"})
 
+    def test_custom_named_cover_letter_uses_documentclass_not_filename(self):
+        self.check()
+        tex = letter_tex("I would like to help Northwind grow its XYZOPS platform.").replace(
+            r"\resumesubtitle{Data Engineer}",
+            r"\resumesubtitle{Principal Reliability Architect}",
+        )
+        S.write(self.variant / "custom-note.tex", tex)
+        findings, _ = check_folder(self.variant, [self.sources])
+        letter_findings = [f for f in findings if f.doc == "custom-note.tex"]
+        self.assertTrue(letter_findings)
+        self.assertEqual({f.level for f in letter_findings}, {"REVIEW"})
+
     def test_letter_claiming_it_as_experience_warns(self):
         self.check()
         S.write(self.variant / "pat-cover-letter.tex", letter_tex("My XYZOPS experience prepared me well."))
@@ -202,6 +215,29 @@ class SourceRulesTest(ProvenanceCase):
         findings, _ = self.check(variant_tex(summary="Datenplattform für Fabrikam aufgebaut, mit Kafka und Pulsar."))
         self.assertEqual([f.claim.split(":")[0] for f in self.of(findings, "WARN")], ["Pulsar"])
 
+    def test_plus_numbers_and_dotted_degrees_match(self):
+        S.write(
+            self.sources / "extra.txt",
+            "Served 35+ million users worldwide.\nB.S. in Information Security, State University.\n",
+        )
+        tex = variant_tex(
+            summary="Served 35 million users worldwide.",
+            degree="BS in Information Security",
+        )
+        findings, _ = self.check(tex)
+        self.assertEqual(self.of(findings, "FAIL") + self.of(findings, "WARN"), [], findings)
+
+    def test_partial_credential_rewording_warns_instead_of_failing(self):
+        S.write(self.sources / "edu.txt", "B.S. in Information Security, State University\n")
+        for cred in ("Bachelors of Science in Information Security", "B.S. in Infosec"):
+            with self.subTest(cred=cred):
+                findings, _ = self.check(variant_tex(degree=cred))
+                self.assertEqual(self.of(findings, "FAIL"), [], findings)
+                self.assertEqual([f.category for f in self.of(findings, "WARN")], ["credential"])
+        # Unrelated field ("Computer Science" vs "Statistics" / "Information Security") still fails.
+        findings, _ = self.check(variant_tex(degree="B.S. in Computer Science"))
+        self.assertEqual([f.category for f in self.of(findings, "FAIL")], ["credential"])
+
 
 class UserTermsTest(ProvenanceCase):
     """Optional background/provenance-terms.txt: the user's own list of terms that must never be stretched."""
@@ -238,6 +274,8 @@ class AgentDocsOrderTest(unittest.TestCase):
 class HelperTest(unittest.TestCase):
     def test_norm(self):
         self.assertEqual(norm("R&D: 45,000 users, Größe"), "r and d 45000 users größe")
+        self.assertEqual(norm("35+ million users in C++"), "35 million users in c++")
+        self.assertEqual(norm("B.S. in Infosec (99.99%)"), "bs in infosec 99.99")
 
     def test_sentences_keep_abbreviations(self):
         self.assertEqual(sentences("U.S. office. B.S. in Math. Done"), ["U.S. office.", "B.S. in Math.", "Done"])
@@ -248,7 +286,7 @@ class HelperTest(unittest.TestCase):
 
 
 class CliAndVerifyTest(ScratchRepo):
-    def test_warning_alone_blocks_until_confirmed(self):
+    def test_warning_is_advisory_and_cleared_by_confirmed(self):
         folder = self.make_variant()
         tex = folder / "pat-example-resume.tex"
         tex.write_text(tex.read_text(encoding="utf-8").replace("Streaming data engineer", "Engineer who uses Terraform and"), encoding="utf-8")
@@ -256,16 +294,20 @@ class CliAndVerifyTest(ScratchRepo):
             self.py(script, str(tex))
 
         res = self.py("check_provenance.py", "acme-docs")
-        self.assertEqual(res.returncode, 1, res.stdout)
-        self.assertIn("(0 FAIL, 1 WARN)", res.stdout)
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("[WARN] pat-example-resume.tex: term not found in any source", res.stdout)
+        self.assertIn("PASS: no unsupported [FAIL] claims", res.stdout)
         res = self.py("verify_variant.py", "acme-docs")
-        self.assertEqual(res.returncode, 1)
-        self.assertIn("PROVENANCE WARN: pat-example-resume.tex", res.stderr)
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("[WARN] PROVENANCE WARN: pat-example-resume.tex", res.stdout)
+        self.assertIn("Summary: 0 blocking ([FAIL]),", res.stdout)
+        self.assertIn("missing from sources: terraform", res.stdout)
 
         S.write(folder / "confirmed.md", '2026-12-01, Pat: "I use Terraform at work every week."\n')
         res = self.py("verify_variant.py", "acme-docs")
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertIn("rest only on confirmed.md", res.stdout)
+        self.assertNotIn("PROVENANCE WARN", res.stdout)
 
     def test_checks_run_first_point_to_the_workflow(self):
         # A weak model ran the provenance check before doing anything else and got a bare "not found".
@@ -295,11 +337,11 @@ class CliAndVerifyTest(ScratchRepo):
     def test_sources_outside_the_repo(self):
         folder = self.make_variant()
         tex = folder / "pat-example-resume.tex"
-        tex.write_text(tex.read_text(encoding="utf-8").replace("Streaming data engineer", "Engineer who uses Terraform and"), encoding="utf-8")
+        tex.write_text(tex.read_text(encoding="utf-8").replace("Old Co", "Globex"), encoding="utf-8")
         for script in ("export_md.py", "export_txt.py"):
             self.py(script, str(tex))
         self.assertEqual(self.build("--provenance", "acme-docs").returncode, 1)
-        career = S.write(self.root.parent / f"{self.root.name}-career" / "notes.txt", "Engineer who uses Terraform.")
+        career = S.write(self.root.parent / f"{self.root.name}-career" / "notes.txt", "Worked at Globex in 2005.")
         try:
             res = self.py("verify_variant.py", "acme-docs", "--sources", str(career.parent))
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
@@ -308,6 +350,28 @@ class CliAndVerifyTest(ScratchRepo):
         finally:
             career.unlink()
             career.parent.rmdir()
+
+    def test_symlinked_background_and_probe_flag(self):
+        folder = self.make_variant()
+        external = self.root.parent / f"{self.root.name}-symlink-career"
+        try:
+            S.write(external / "notes.txt", "Built fio benchmarking suite.\nConfigured I/O tracing.\n")
+            bg = self.root / "background"
+            bg.mkdir()
+            (bg / "background").symlink_to(external, target_is_directory=True)
+
+            ok = self.py("check_provenance.py", "acme-docs", "--probe", "fio benchmarking")
+            self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+            self.assertIn("[PASS] 'fio benchmarking'", ok.stdout)
+
+            split = self.py("check_provenance.py", "acme-docs", "--probe", "fio tracing")
+            self.assertEqual(split.returncode, 0, split.stdout)  # adjacent lines in 3-line window
+
+            far = self.py("check_provenance.py", "acme-docs", "--probe", "fio observability")
+            self.assertEqual(far.returncode, 1, far.stdout)
+            self.assertIn("missing from sources: observability", far.stdout)
+        finally:
+            shutil.rmtree(external, ignore_errors=True)
 
 
 if __name__ == "__main__":

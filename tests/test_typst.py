@@ -111,6 +111,7 @@ class TypstBuildTest(ScratchRepo):
         folder = self.add("acme", S.SAMPLE_RESUME, S.SAMPLE_LETTER)
         res = self.build("acme", env=self.NO_LUALATEX)
         self.assertIn("lualatex-not-installed not found; falling back to Typst", res.stdout)
+        self.assertIn("Typst fallback: page count and line wrapping are approximate", res.stdout)
         self.assert_typst_outputs(res, folder, [S.SAMPLE_RESUME.stem, S.SAMPLE_LETTER.stem])
         self.assertIn("=== Cover Letter Check", res.stdout)
 

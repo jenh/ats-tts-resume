@@ -113,6 +113,7 @@
     \hypersetup{pdftitle={#1 - Resume},pdfauthor={#1}}%
   \fi
 }
+% Subtitle segments (split on '|', ',', or ';') are each checked independently by check_provenance.py.
 \newcommand{\resumesubtitle}[1]{\renewcommand{\@resumesubtitle}{#1}}
 \newcommand{\resumecontact}[1]{\renewcommand{\@resumecontact}{#1}}
 
@@ -156,7 +157,8 @@
   {\bfseries #1} \resumesep {\color{resmuted}#2}\par
 }
 
-% Skills row: clean linear "Category: items" (no tables).
+% Skills row: clean linear "Category: items" (no tables). Each comma/semicolon cell is checked as
+% an independent provenance claim (all its content words must appear together in one source window).
 \newcommand{\skillrow}[2]{%
   {\bfseries #1:} #2\par
 }

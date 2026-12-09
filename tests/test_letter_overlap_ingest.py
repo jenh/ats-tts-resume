@@ -9,7 +9,7 @@ from pathlib import Path
 import _support as S
 from check_letter import check_letter, letter_body
 from check_overlap import collect_documents, find_overlaps
-from ingest_background import date_hint, generated_reason, sensitive_reasons
+from ingest_background import date_hint, generated_reason, iter_sources, sensitive_reasons
 
 
 class LetterCheckTest(unittest.TestCase):
@@ -138,6 +138,22 @@ class IngestTagsTest(unittest.TestCase):
             S.write(Path(tmp) / "assessment.md", "# Assessment\nled the migration")
             res = S.script("ingest_background.py", tmp)
             self.assertIn("[GENERATED: toolkit header; re-confirm its claims with the user]", res.stdout)
+
+    def test_follows_symlinked_subdirectories_and_skips_cycles(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            real = root / "external_career"
+            bg = root / "background"
+            bg.mkdir()
+            S.write(real / "career.txt", "Built Kubernetes platforms.")
+            (bg / "nested").symlink_to(real, target_is_directory=True)
+            (real / "loop").symlink_to(bg, target_is_directory=True)
+
+            found = iter_sources([bg])
+            self.assertEqual([p.name for p in found], ["career.txt"])
+            res = S.script("ingest_background.py", "--list", str(bg))
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("career.txt", res.stdout)
 
 
 if __name__ == "__main__":

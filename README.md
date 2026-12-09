@@ -54,6 +54,7 @@ Employers increasingly run applications through automated ATS parsers and AI scr
 - [`scripts/verify_variant.py`](scripts/verify_variant.py) — Verifies on disk that a tailored variant exists, is edited, and has up-to-date exports.
 - [`build.sh`](build.sh) / [`Makefile`](Makefile) — Build, Markdown export, and verification helpers.
 - [`tests/`](tests/) — Toolkit test suite (`make test` or `python3 -m unittest discover -s tests`). Uses only the Python standard library; tests that compile PDFs skip automatically when `lualatex`, `typst`, or `pdftotext` aren't installed.
+- [`ROADMAP.md`](ROADMAP.md) — Planned improvements and upcoming bilingual/linting features.
 - [`credits.md`](credits.md) — Credits, fonts, packages, and tools attribution.
 
 ---
@@ -77,8 +78,18 @@ Works out of the box with AI coding assistants that read [`AGENTS.md`](AGENTS.md
    ```
 
 3. **Answer any gap questions:** The agent maps requirements against your real files, asks about any missing metrics or unverified skills (never inventing claims), builds PDF/UA-2 files in `variants/<company-role>/`, and runs an ATS + JD alignment post-check. `--verify` also fact-checks the result against your files (plain code, no AI involved), so if a model invents a credential, employer, or title, or copies terms from the job description that aren't in your history, the check fails even when the model ignores its instructions. Anything true that isn't in your files goes in `variants/<company-role>/confirmed.md`, in your own words. If your career files live outside the repo, list the folder in `variants/<company-role>/sources.txt`.
-4. **Verify files on disk:** Run `./build.sh --verify <company-role> --max-age-minutes 15` (or check `variants/<company-role>/`) to confirm the variant was edited this session and every `.pdf`/`.md`/`.txt` is newer than its `.tex` source.
+4. **Verify files on disk:** Run `./build.sh --verify <company-role> --max-age-minutes 60` (or check `variants/<company-role>/`) to confirm the variant was edited this session and every `.pdf`/`.md`/`.txt` is newer than its `.tex` source.
 5. *(Optional)* To invoke `/tailor-application` globally across all projects, copy or symlink `skills/tailor-application` into your global skills directory (for example, `~/.claude/skills/` or `~/.gemini/skills/`). Workspace discovery via `.agents/skills/` and `AGENTS.md` already works out of the box.
+
+#### How `skills/tailor-application/SKILL.md` Works
+
+The skill guides the AI assistant through a single-pass, evidence-first pipeline so it translates your real experience without inventing claims or looping:
+
+1. **Intake, Privacy & AI-Policy Check (Step 0):** Runs `python3 scripts/ingest_background.py --list` first (trusting it over glob search because `background/` is gitignored), sorts files by document date, and flags `[GENERATED]` outputs (treated as leads to re-confirm, never primary evidence) and `[SENSITIVE?]` HR/compensation/review docs before reading them. Checks for any employer candidate AI-use policy and defaults to "you draft, agent refines" if requested.
+2. **Low-Token Selective Ingestion (Step 1):** Reads only the 1–3 newest non-generated career files (plus targeted `--search <term>` lookups) rather than dumping an entire archive into context. Asks your consent before checking public GitHub repos (`--github`) or personal URLs.
+3. **Requirements-to-Evidence Mapping (Step 2):** Saves the target JD to `variants/<slug>/job_description.txt` and builds `variants/<slug>/assessment.md`, categorizing every requirement into **Strong Match**, **Terminology / Framing Gap**, or **True Gap** (with `## Questions for the user` kept off the resume).
+4. **Branch, Tailor & Pre-Check (Steps 3–5):** Branches `variants/<slug>/<candidate>-resume.tex` and `<candidate>-cover-letter.tex` without touching `resume.tex` / `resume.local.tex`. Enforces single-column `ats-resume.cls` macros, supports pre-checking phrases with `check_provenance.py <slug> --probe "phrase"`, and drafts a voice-matched 300–450 word cover letter checked by `check_letter.py` and `check_overlap.py`.
+5. **Deterministic Build & Provenance Gate (Steps 6–7):** Runs `./build.sh <slug>` (linting `.tex`, compiling `lualatex` or Typst fallback, exporting `.md` and paste-ready `.txt`, and running `check_ats.py`), then runs `./build.sh --verify <slug>`. Invented employers, titles, credentials, or JD terms copied onto the resume `[FAIL]` and block; benign phrasing differences (`[WARN]`) and user quotes in `confirmed.md` (`[CONFIRM WITH USER]`) are surfaced once for your judgment so the agent stops and hands back to you cleanly.
 
 > **IMPORTANT: Model & privacy recommendations:**
 > - Use a **coding-capable model with file and shell tools enabled**—fast or chat-only models may skip writing files or hallucinate tool completion.

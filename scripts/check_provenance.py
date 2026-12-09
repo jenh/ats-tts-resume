@@ -18,12 +18,13 @@ What is checked:
   FAIL   terms the user listed in background/provenance-terms.txt, wherever they appear, unless a
          source line contains the term together with the words around it (so a qualifier next to
          the term must be in the source too)
-  WARN   skills, numbers, date years, and other distinctive terms that appear in no source
+  WARN   skills, numbers, date years, partially matched credentials, and other distinctive terms
+         that appear in no source (advisory: listed for judgment/user review, non-blocking)
   WARN   job-description echoes in cover letters/answers used as the candidate's own experience
   REVIEW job-description wording in letter sentences about the employer (listed, not blocking)
 
-Every FAIL and WARN blocks (exit 1). A WARN that is a truthful rewording is cleared only by the user
-confirming it in their own words in confirmed.md, never by rewording to dodge the matcher.
+Every FAIL blocks (exit 1). Advisory WARN lines do not block; check them against the candidate's real
+history (or ask the user and record confirmations in confirmed.md), never by rewording to dodge the matcher.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from export_md import parse_document
+from export_md import is_cover_letter, parse_document
 from export_txt import clean_inline_text, convert_tex_to_text
 from ingest_background import extract_file, generated_reason, iter_sources
 
@@ -48,16 +49,22 @@ JD_FILES = ("job_description.txt", "job_description.md", "job-description.txt", 
 NOT_EVIDENCE = {CONFIRMED_FILE, SOURCES_FILE, TERMS_FILE}
 
 TOKEN = re.compile(r"[^\W_](?:[\w+#.'’-]*[\w+#])?")
-METRIC = re.compile(r"(?<![\w.])(\$?\d[\d,]*(?:\.\d+)?)\s*(%|x\b|k\b|m\b|b\b|\+)?", re.I)
+METRIC = re.compile(r"(?<![\w.])(\$?\d[\d,]*(?:\.\d+)?)\+?\s*(%|x\b|k\b|m\b|b\b)?\+?", re.I)
 YEAR = re.compile(r"\b(19|20)\d{2}\b")
 MAX_PHRASE = 6
+CONNECTORS = {"in", "of", "for", "and", "the", "with", "at", "to", "on", "a", "an"}
 
 
 def norm(text: str) -> str:
-    """Lowercase word tokens joined by spaces (Unicode letters, digits, and + #)."""
+    """Lowercase word tokens joined by spaces (Unicode letters, digits, + # and decimal points)."""
     text = text.lower().replace("’", "'").replace("&", " and ")
+    # Collapse dotted initialisms (B.S., M.S., Ph.D., U.S.) so "B.S." matches "BS".
+    text = re.sub(r"(?<![a-z0-9])(?:[a-z]{1,2}\.){2,}", lambda m: m.group(0).replace(".", ""), text)
     text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)  # 45,000 -> 45000
-    return " ".join(re.findall(r"[^\W_][\w+#]*", text))
+    # Strip trailing '+' on numbers/scales (35+ -> 35, 10k+ -> 10k) while keeping C++ / A+ intact.
+    text = re.sub(r"(?<=\d)\+(?!\d)", "", text)
+    text = re.sub(r"(?<=\d)([a-z]+)\+(?!\w)", r"\1", text)
+    return " ".join(re.findall(r"[^\W_](?:[\w+#]|\.(?=\d))*", text))
 
 
 def contains(haystack: str, needle: str) -> bool:
@@ -288,8 +295,9 @@ def date_claims(dates: str, anchors: list[str]) -> list[Claim]:
 
 
 def tex_claims(path: Path, ctx: Context) -> list[Claim]:
-    header, blocks = parse_document(path.read_text(encoding="utf-8"))
-    is_resume = "cover-letter" not in path.stem
+    raw = path.read_text(encoding="utf-8")
+    header, blocks = parse_document(raw)
+    is_resume = not is_cover_letter(raw)
     claims: list[Claim] = []
     # Cover letters repeat the resume header, so only the resume's subtitle is checked.
     if is_resume and header.get("resumesubtitle"):
@@ -395,6 +403,43 @@ def employer_words(folder: Path) -> set[str]:
     return words
 
 
+def has_partial_source_match(terms: list[str], ctx: Context) -> bool:
+    """True when at least half of a credential's content tokens appear together in one source window."""
+    tokens = [w for w in terms[0].split() if w not in ctx.stop and w not in CONNECTORS]
+    if len(tokens) < 2:
+        return False
+    needed = (len(tokens) + 1) // 2
+    return any(sum(contains(win, t) for t in tokens) >= needed for win in ctx.corpus.windows)
+
+
+def token_gap_detail(tokens: list[str], ctx: Context, contiguous: bool = False) -> str:
+    """Explain which tokens are absent from all sources vs never co-occurring in a 3-line window."""
+    unique = list(dict.fromkeys(w for w in tokens if w))
+    if not unique:
+        return ""
+    missing = [t for t in unique if not any(contains(win, t) for win in ctx.corpus.windows)]
+    if missing:
+        return f"missing from sources: {', '.join(missing)}"
+    if contiguous:
+        return f"words appear in sources, but never together as {' '.join(tokens)!r}"
+    return f"words appear separately, never together in one 3-line window: {', '.join(unique)}"
+
+
+def missing_detail(claim: Claim, ctx: Context) -> str:
+    """Actionable failure/warning detail showing the missing token(s) or window mismatch."""
+    if len(claim.terms) == 1 and " " in claim.terms[0]:
+        toks = [w for w in claim.terms[0].split() if w not in ctx.stop] or claim.terms[0].split()
+        gap = token_gap_detail(toks, ctx, contiguous=claim.category in ("employer", "job title", "institution"))
+    else:
+        toks = [w for term in claim.terms for w in term.split() if w]
+        gap = token_gap_detail(toks, ctx)
+    if claim.category == "job-description term":
+        return f"appears in the job description; {gap}" if gap else "appears in the job description but in none of the candidate's sources"
+    if claim.category in ("job-description phrase", "listed term"):
+        return gap or f"no single source line contains all of: {', '.join(claim.terms)}"
+    return gap
+
+
 def check_folder(
     folder: Path,
     sources: list[Path],
@@ -441,12 +486,19 @@ def check_folder(
             if claim.level == "REVIEW":
                 findings.append(Finding("REVIEW", doc.name, claim.category, claim.text))
                 continue
-            detail = ""
-            if claim.category in ("job-description phrase", "listed term"):
-                detail = f"no single source line contains all of: {', '.join(claim.terms)}"
-            elif claim.category == "job-description term":
-                detail = "appears in the job description but in none of the candidate's sources"
-            findings.append(Finding(claim.level, doc.name, claim.category, claim.text, detail))
+            level = claim.level
+            if (
+                level == "FAIL"
+                and claim.category == "credential"
+                and not (ctx.jd_norm and contains(ctx.jd_norm, claim.terms[0]))
+                and has_partial_source_match(claim.terms, ctx)
+            ):
+                level = "WARN"
+                gap = missing_detail(claim, ctx)
+                detail = f"partially matches a source ({gap}); verify wording/abbreviation"
+            else:
+                detail = missing_detail(claim, ctx)
+            findings.append(Finding(level, doc.name, claim.category, claim.text, detail))
     return findings, corpus
 
 
@@ -463,11 +515,34 @@ def no_variant_message(name: str) -> str:
 
 
 def unresolved_message(folder_name: str, fails: int, warns: int) -> str:
+    warn_note = f" ({warns} advisory [WARN] also listed)" if warns else ""
     return (
-        f"PROVENANCE_FAILED: {fails + warns} unsupported claim(s) ({fails} FAIL, {warns} WARN). Warnings are not "
-        "optional. For each one: remove it, or ask the user; if they confirm it in their own words, record the "
-        f"quote with the date in {folder_name}/{CONFIRMED_FILE}. Never edit sources or reword a claim just to pass."
+        f"PROVENANCE_FAILED: {fails} unsupported [FAIL] claim(s){warn_note}. For each [FAIL]: remove it, or ask "
+        f"the user; if they confirm it in their own words, record the quote with the date in {folder_name}/{CONFIRMED_FILE}. "
+        "Never edit sources or reword a claim just to pass."
     )
+
+
+def probe_phrases(folder: Path, sources: list[Path], base_resume: Path | None, phrases: list[str]) -> int:
+    """Pre-check candidate phrases against the variant's corpus without building PDFs."""
+    corpus = build_corpus(sources, folder / CONFIRMED_FILE, base_resume)
+    ctx = Context(corpus=corpus, stop=function_words(corpus))
+    print(f"=== Provenance Probe: {folder.name} ({len(corpus.files)} source files) ===")
+    missing_count = 0
+    for phrase in phrases:
+        words = [w for w in norm(phrase).split() if w not in ctx.stop] or norm(phrase).split()
+        if not words:
+            print(f"  [PASS] {phrase!r} (no content tokens)")
+            continue
+        found = corpus.find(words)
+        if found == "source":
+            print(f"  [PASS] {phrase!r} (tokens {words} co-occur in a 3-line source window)")
+        elif found == "confirmed":
+            print(f"  [CONFIRMED] {phrase!r} (supported by {CONFIRMED_FILE})")
+        else:
+            missing_count += 1
+            print(f"  [MISSING] {phrase!r} ({token_gap_detail(words, ctx)})")
+    return 1 if missing_count else 0
 
 
 def main() -> int:
@@ -481,6 +556,13 @@ def main() -> int:
         default=[],
         help="Extra source files/folders (e.g., ~/Documents/Career); also read from <variant>/sources.txt",
     )
+    parser.add_argument(
+        "--probe",
+        action="append",
+        default=[],
+        metavar="PHRASE",
+        help="Pre-check a skill/subtitle/phrase against sources (repeatable) and report missing tokens",
+    )
     args = parser.parse_args()
 
     folder = Path(args.folder)
@@ -490,7 +572,12 @@ def main() -> int:
         print(f"ERROR: {no_variant_message(args.folder)}", file=sys.stderr)
         return 2
 
-    findings, corpus = check_folder(folder, default_sources(repo_root, folder, args.sources), base_resume_path(repo_root))
+    sources = default_sources(repo_root, folder, args.sources)
+    base = base_resume_path(repo_root)
+    if args.probe:
+        return probe_phrases(folder, sources, base, args.probe)
+
+    findings, corpus = check_folder(folder, sources, base)
     print(f"=== Provenance Check: {folder.name} ({len(corpus.files)} source files) ===")
     for path, reason in corpus.excluded:
         print(f"  [INFO] Not used as evidence ({reason}): {path}")
@@ -506,14 +593,16 @@ def main() -> int:
     fails = sum(f.level == "FAIL" for f in findings)
     warns = sum(f.level == "WARN" for f in findings)
     confirmed = sum(f.level == "CONFIRMED" for f in findings)
-    if fails or warns:
+    if fails:
         print(unresolved_message(folder.name, fails, warns))
         return 1
+    parts = []
+    if warns:
+        parts.append(f"{warns} advisory [WARN] to check with your judgment/user")
     if confirmed:
-        print(f"PASS: every claim traces to a source file or to {CONFIRMED_FILE}. {confirmed} claim(s) rest only on "
-              f"{CONFIRMED_FILE} (listed above): show them to the user.")
-    else:
-        print("PASS: every claim traces to a source file.")
+        parts.append(f"{confirmed} claim(s) rest only on {CONFIRMED_FILE} (show to user)")
+    suffix = f" ({'; '.join(parts)}; do not loop—reply to the user with any open questions)" if parts else ""
+    print(f"PASS: no unsupported [FAIL] claims{suffix}.")
     return 0
 
 

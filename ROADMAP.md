@@ -1,0 +1,34 @@
+# Roadmap & Coming Features
+
+Planned enhancements and known gaps surfaced during real-world testing.
+
+## Bilingual & Non-English Support
+
+Testing mixed-language workflows (for example, conversing in English while generating matched English and Spanish CVs/cover letters inside one variant folder) surfaced the following gaps:
+
+- **Localized date parsing in `scripts/check_ats.py`:** `MONTH` and `Present` keywords currently match English only, so Spanish date ranges (e.g., `noviembre 2020 -- abril 2026`) parse as `start: ? | end: ?` and bypass the 15-year date-window check.
+- **European number separators in `scripts/check_provenance.py`:** `norm()` strips US thousands commas (`1,289` → `1289`) but keeps `.` before three digits (`1.289`, `120.000`), triggering false `[WARN]` diffs when translating numbers between English and Spanish/European formats.
+- **Cross-language pairing in `scripts/check_overlap.py`:** Having both `<name>-resume.tex` and `<name>-resume-es.tex` in the same variant folder causes `--verify` to flag shared tool lists, URLs, and titles across the two translations as `Repeated text across documents`. Group or skip translated pairs (`-<lang>.tex`) when comparing against the cover letter / answer drafts. Also: flagged phrases are displayed with accents stripped (`impuls la verificaci n de aprovisionamiento…`), which makes the warnings hard to read—preserve the original (accented) text in the display.
+- **Localized `\letterdate{\today}` formatting:** `\today` renders English dates in `export_txt.py`, `export_typst.py`, and default LuaLaTeX (`\DocumentMetadata{lang=es-ES}` does not localize `\today` without `babel`). Support language-aware date formatting or warn when a non-English cover letter uses `\today`.
+- **Translated-term noise in `scripts/check_provenance.py`:** Translated skills and subtitles emit advisory `[WARN]` lines against English source files; consider an option or guidance for bilingual review without diluting single-language provenance checks.
+- **Translated job titles are a blocking `[FAIL]`, not just noise, in `scripts/check_provenance.py`:** Word-matching against English-only sources makes a faithful title translation like `Co-fundadora` or `Senior Technical Writer y Technical Support Lead (encargada)` fail with `job title not found in any source` (missing from sources: …), which stops `--verify` entirely. Observed with `lang=es-ES` variants; the only safe workaround found was keeping role names in English on the Spanish CV. Suggested fix: downgrade title `[FAIL]`s to `[WARN]` when the file's `\DocumentMetadata lang` is non-English, or support a per-variant `translations.md` mapping ES/FR/… titles to their source wording.
+- **Non-English JD keyword coverage in `scripts/check_ats.py --keywords`:** Against a Spanish JD the term list degenerates into stopwords and diacritic-mangled fragments (`con`, `del`, `en un`, `que`, `para`, `sicos de`, `cnicos` from *tecnológicos*), making the present/missing signal meaningless ("1/40"). Worse, case-insensitive matching produced a false positive: `swift` reported as **present** because the resume lists Swift the programming language, not the SWIFT banking network. Suggested fix: per-language stopword filtering (or match only multi-word phrases and proper nouns), diacritic normalization, and a case- or context-sensitive list for ambiguous terms (swift/SWIFT, apple/Apple).
+
+## Linting & Performance
+
+- **Unescaped `&` lint check in `scripts/lint_tex.py`:** Typst fallback escapes bare `&` automatically, masking syntax errors (`Misplaced alignment tab character &`) that fail later under `lualatex` or Overleaf. Catch unescaped `&` in text macros before building.
+- **File size guard in `scripts/check_provenance.py`:** `ingest_background.py --list` skips files over `5 MB` (`[SKIP>5MB]`), whereas `build_corpus()` currently extracts every discovered PDF regardless of size—which can slow down `--verify` when large manuals/portfolios sit in `background/`.
+- **Optional `--probe` without an existing variant:** Allow `check_provenance.py --probe "phrase"` to run against `background/` and the base resume even before `./build.sh --new <slug>` creates `variants/<slug>/`.
+
+## Build, Output & Script UX
+
+- **Typst-fallback page metrics drive 1-page trimming, but are approximate:** In a sandbox where `lualatex` is blocked, the only page signal is the `tex -> typst -> pdf` fallback (whose output already warns that line wrapping is approximate). Observed consequence: a Spanish CV was iteratively trimmed against `Pages: 2` reports until it fit Typst's layout, ending up noticeably tighter than the English twin—likely over-trimmed for `lualatex`. Add guidance (in `build.sh` output and `skills/tailor-application/SKILL.md` Step 6) that page-count decisions made on Typst-fallback PDFs must be re-confirmed with `lualatex`/Overleaf before final copy trimming.
+- **Per-file report headers in `build.sh` output:** With several `.tex` files in one variant folder, the `Pages:`/`PASS:` blocks are only tied to a filename by the earlier `==> Building ...` line, so grepping just the result lines leaves it ambiguous which document failed. Print a `=== <file> ===` header before each report block.
+- **Localized checks in `scripts/check_letter.py`:** Cliché and word-count checks are English-oriented; Spanish letters pass with no cliché detection. Observed: a repeated `Me encantaría` opener across two paragraphs of one ES letter was caught by hand, not by the tool. Add localized cliché lists or a language-agnostic within-document repeated-opener check.
+- **`--search` output budget in `scripts/ingest_background.py`:** A single low-signal hit (e.g., a vendored `AUTHORS.txt` full of personal names) can consume the entire `--max-total-chars` budget, pushing the actual relevant matches off-screen. Cap matches per file (e.g., first 3) or rank files by matches-per-file.
+
+## Token & Context Efficiency
+
+- **Skip vendored dirs & shorten `--list` paths in `scripts/ingest_background.py`:** Ignore common dependency/build directories (`site-packages`, `node_modules`, `__pycache__`, `.venv`, `venv`) during `iter_sources()` (keeping vendored files like `AUTHORS.txt` out of `--list` and `--search`) and display repo-relative paths when inside the repo root (cutting `--list` output by ~1,500+ tokens on large archives).
+- **Deduplicate `AGENTS.md` and `skills/tailor-application/SKILL.md`:** Together they consume `~9,155` tokens per session (`~2,981` + `~6,174`). Keeping `AGENTS.md` as a concise routing index and holding detailed workflow steps only in `SKILL.md` trims ~2,000 tokens from every conversation.
+- **Compact provenance quotes in `scripts/check_provenance.py`:** Truncate long bullet/sentence context in `[WARN]` / `[FAIL]` lines (similar to `check_overlap.py`'s 140-char cap) so multi-document `--verify` runs stay small.

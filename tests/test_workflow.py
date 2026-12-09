@@ -166,6 +166,15 @@ class BuildScriptTest(ScratchRepo):
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertTrue((folder / "pat-example-resume.txt").exists())
 
+    def test_txt_output_flag_guards(self):
+        self.make_variant()
+        res = self.build("--txt", "acme-docs", "-o", str(self.root / "out.txt"))
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("single .tex target", res.stderr)
+        res = self.build("--txt", "acme-docs", "-o")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("requires an output file path", res.stderr)
+
     def test_overlap_command(self):
         folder = self.make_variant()
         S.write(folder / "why-acme.md", S.LETTER_BODY)

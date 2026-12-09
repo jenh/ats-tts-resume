@@ -226,6 +226,7 @@ FONTWARN
   "${PYTHON}" "${ROOT_DIR}/scripts/export_typst.py" "${tex_path}" -o "${typ_path}"
   "${TYPST}" compile "${typst_font_args[@]+"${typst_font_args[@]}"}" "${typ_path}" "${stem}.pdf"
   export_and_check "${tex_path}"
+  echo "[INFO] Typst fallback: page count and line wrapping are approximate; rebuild with lualatex (or Overleaf) before submitting."
 }
 
 build_tex() {
@@ -318,9 +319,18 @@ else
       shift
       txt_opts=()
       txt_targets=()
+      has_output=0
       while [[ "${#}" -gt 0 ]]; do
         case "$1" in
-          -o|--output) txt_opts+=("$1" "${2:-}"); shift ;;
+          -o|--output)
+            if [[ "${#}" -lt 2 || -z "${2}" ]]; then
+              echo "ERROR: $1 requires an output file path" >&2
+              exit 1
+            fi
+            txt_opts+=("$1" "$2")
+            has_output=1
+            shift
+            ;;
           -*) txt_opts+=("$1") ;;
           *) txt_targets+=("$1") ;;
         esac
@@ -330,11 +340,19 @@ else
         echo "ERROR: --txt requires a target (e.g., ./build.sh --txt acme-backend-engineer --body-only)" >&2
         exit 1
       fi
+      txt_resolved=()
       for arg in "${txt_targets[@]}"; do
         resolved_block="$(resolve_target "${arg}")"
         while IFS= read -r resolved; do
-          "${PYTHON}" "${ROOT_DIR}/scripts/export_txt.py" "${resolved}" "${txt_opts[@]+"${txt_opts[@]}"}"
+          txt_resolved+=("${resolved}")
         done <<< "${resolved_block}"
+      done
+      if [[ "${has_output}" -eq 1 && "${#txt_resolved[@]}" -gt 1 ]]; then
+        echo "ERROR: -o/--output can only be used with a single .tex target (resolved ${#txt_resolved[@]} files)." >&2
+        exit 1
+      fi
+      for resolved in "${txt_resolved[@]}"; do
+        "${PYTHON}" "${ROOT_DIR}/scripts/export_txt.py" "${resolved}" "${txt_opts[@]+"${txt_opts[@]}"}"
       done
       exit 0
       ;;
